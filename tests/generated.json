@@ -1,0 +1,186 @@
+{
+  "baseUrl": "https://books.toscrape.com",
+  "tests": [
+    {
+      "name": "Browse from home to travel books",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Travel"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "It's Only the Himalayas"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Switch from travel to mystery",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/catalogue/category/books/travel_2/index.html"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Mystery"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "A Murder in Time"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Browse books from the home page",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Books"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "Tipping the Velvet"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Return from a product to the books catalogue",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/catalogue/a-light-in-the-attic_1000/index.html"
+        },
+        {
+          "action": "expectText",
+          "text": "Product Description"
+        },
+        {
+          "action": "expectText",
+          "text": "Product Information"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Books"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "Shakespeare's Sonnets"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Return home from a product",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/catalogue/tipping-the-velvet_999/index.html"
+        },
+        {
+          "action": "expectText",
+          "text": "Tipping the Velvet"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Home"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "All products"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "View the second page of the full catalogue",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/catalogue/page-2.html"
+        },
+        {
+          "action": "expectText",
+          "text": "In Her Wake"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Return from the second books page to the first",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/catalogue/category/books_1/page-2.html"
+        },
+        {
+          "action": "expectText",
+          "text": "How Music Works"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Books"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "Tipping the Velvet"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Browse the second mystery page and return to mystery",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/catalogue/category/books/mystery_3/page-2.html"
+        },
+        {
+          "action": "expectText",
+          "text": "The Exiled"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Mystery"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "Sharp Objects"
+        }
+      ],
+      "needsReview": false
+    }
+  ]
+}

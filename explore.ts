@@ -1,7 +1,8 @@
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import { mkdir, writeFile } from "node:fs/promises";
 
-type Field = { tag: string; type: string; name: string; label: string };
+type Field = { tag: string; type: string; name: string; label: string; placeholder: string };
+type Clickable = { role: "link" | "button"; name: string; href: string | null };
 
 type PageInfo = {
   url: string;
@@ -14,6 +15,9 @@ type PageInfo = {
   links: string[];
   buttons: string[];
   fields: Field[];
+  clickable: Clickable[];
+  headings: string[];
+  text: string[];
   error: string | null;
 };
 
@@ -38,6 +42,37 @@ function patternOf(url: string): string {
   return params.length ? `${path}?${params.join("&")}` : path;
 }
 
+// Collapse spaces, drop empty lines and duplicates
+function clean(lines: string[]): string[] {
+  return [...new Set(lines.map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean))];
+}
+
+// Links and buttons a test can target safely: the name must match exactly one element
+async function findClickable(page: Page, origin: string): Promise<Clickable[]> {
+  const candidates = await page
+    .locator("a[href], button, input[type=submit], input[type=button], [role=button]")
+    .evaluateAll((els) =>
+      els.map((el) => ({
+        role: el.tagName === "A" && el.getAttribute("role") !== "button" ? "link" as const : "button" as const,
+        name: (
+          el.getAttribute("aria-label") || el.textContent?.trim() ||
+          el.querySelector("img")?.alt || (el as HTMLInputElement).value || ""
+        ).replace(/\s+/g, " ").trim(),
+        href: el.tagName === "A" ? (el as HTMLAnchorElement).href : null,
+      }))
+    );
+
+  const result: Clickable[] = [];
+  for (const c of candidates) {
+    if (result.length >= 40) break;
+    if (!c.name || c.name.length > 80) continue;
+    if (c.href && (!URL.canParse(c.href) || new URL(c.href).origin !== origin)) continue;
+    const matches = await page.getByRole(c.role, { name: c.name, exact: true }).count();
+    if (matches === 1) result.push({ ...c, href: c.href && normalize(c.href) });
+  }
+  return result;
+}
+
 export async function explore(startUrl: string, { maxDepth, maxPages, maxPerPattern }: Options) {
   const start = normalize(startUrl);
   const origin = new URL(start).origin;
@@ -58,7 +93,8 @@ export async function explore(startUrl: string, { maxDepth, maxPages, maxPerPatt
 
       const info: PageInfo = {
         url, pattern: patternOf(url), title: "", depth, parent, status: null,
-        screenshot: null, links: [], buttons: [], fields: [], error: null,
+        screenshot: null, links: [], buttons: [], fields: [],
+        clickable: [], headings: [], text: [], error: null,
       };
       pages.push(info);
 
@@ -96,10 +132,15 @@ export async function explore(startUrl: string, { maxDepth, maxPages, maxPerPatt
                 tag: f.tagName.toLowerCase(),
                 type: f.type,
                 name: f.name,
-                label: (f.labels?.[0]?.textContent || f.getAttribute("aria-label") || f.placeholder || "").trim(),
+                label: (f.labels?.[0]?.textContent || f.getAttribute("aria-label") || "").trim(),
+                placeholder: f.placeholder ?? "",
               };
             })
           );
+
+        info.clickable = await findClickable(page, origin);
+        info.headings = clean(await page.locator("h1, h2, h3").allInnerTexts()).slice(0, 15);
+        info.text = clean((await page.locator("body").innerText()).split("\n")).slice(0, 60);
 
         const file = `output/page-${pages.length}.png`;
         await page.screenshot({ path: file, fullPage: true });
@@ -129,7 +170,7 @@ export async function explore(startUrl: string, { maxDepth, maxPages, maxPerPatt
     await browser.close();
   }
 
-  // Everything we found but never opened, because of a limit
+  // Everything we found but never opened, because of maxDepth or maxPages
   const visited = new Set(pages.map((p) => p.url));
   const found = new Set(pages.flatMap((p) => p.links));
   return { pages, notVisited: [...found].filter((link) => !visited.has(link)) };
