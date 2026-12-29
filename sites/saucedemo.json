@@ -1,0 +1,11 @@
+{
+  "url": "https://www.saucedemo.com",
+  "clicks": true,
+  "login": [
+    { "action": "goto", "path": "/" },
+    { "action": "fill", "target": { "placeholder": "Username" }, "value": "$SAUCE_USERNAME" },
+    { "action": "fill", "target": { "placeholder": "Password" }, "value": "$SAUCE_PASSWORD" },
+    { "action": "click", "target": { "role": "button", "name": "Login" } },
+    { "action": "expectUrl", "contains": "/inventory.html" }
+  ]
+}

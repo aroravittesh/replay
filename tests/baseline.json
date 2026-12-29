@@ -1,0 +1,324 @@
+{
+  "baseUrl": "https://www.saucedemo.com",
+  "login": [
+    {
+      "action": "goto",
+      "path": "/"
+    },
+    {
+      "action": "fill",
+      "target": {
+        "placeholder": "Username"
+      },
+      "value": "$SAUCE_USERNAME"
+    },
+    {
+      "action": "fill",
+      "target": {
+        "placeholder": "Password"
+      },
+      "value": "$SAUCE_PASSWORD"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "name": "Login"
+      }
+    },
+    {
+      "action": "expectUrl",
+      "contains": "/inventory.html"
+    }
+  ],
+  "tests": [
+    {
+      "name": "View backpack details and return to products",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/inventory.html"
+        },
+        {
+          "action": "click",
+          "target": {
+            "css": "[id=\"item_4_title_link\"]"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/inventory-item.html?id=4"
+        },
+        {
+          "action": "expectText",
+          "text": "Sauce Labs Backpack"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Back to products"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/inventory.html"
+        },
+        {
+          "action": "expectText",
+          "text": "Products"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "View bike light details",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/inventory.html"
+        },
+        {
+          "action": "click",
+          "target": {
+            "css": "[id=\"item_0_img_link\"]"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/inventory-item.html?id=0"
+        },
+        {
+          "action": "expectText",
+          "text": "Sauce Labs Bike Light"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Add a backpack from the product list",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/inventory.html"
+        },
+        {
+          "action": "click",
+          "target": {
+            "css": "[id=\"add-to-cart-sauce-labs-backpack\"]"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "Remove"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Add a backpack from its detail page",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/inventory-item.html?id=4"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Add to cart"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "Remove"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Return from the cart to shopping",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/inventory.html"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Cart, empty"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/cart.html"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Continue Shopping"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/inventory.html"
+        },
+        {
+          "action": "expectText",
+          "text": "Products"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Enter valid checkout information for an added item",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/inventory.html"
+        },
+        {
+          "action": "click",
+          "target": {
+            "css": "[id=\"add-to-cart-sauce-labs-backpack\"]"
+          }
+        },
+        {
+          "action": "goto",
+          "path": "/checkout-step-one.html"
+        },
+        {
+          "action": "fill",
+          "target": {
+            "label": "First Name"
+          },
+          "value": "Test"
+        },
+        {
+          "action": "fill",
+          "target": {
+            "label": "Last Name"
+          },
+          "value": "User"
+        },
+        {
+          "action": "fill",
+          "target": {
+            "label": "Zip/Postal Code"
+          },
+          "value": "32601"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Continue"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/checkout-step-two.html"
+        },
+        {
+          "action": "expectText",
+          "text": "Checkout: Overview"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Require a first name at checkout",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/checkout-step-one.html"
+        },
+        {
+          "action": "fill",
+          "target": {
+            "label": "Last Name"
+          },
+          "value": "User"
+        },
+        {
+          "action": "fill",
+          "target": {
+            "label": "Zip/Postal Code"
+          },
+          "value": "32601"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Continue"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "Error: First Name is required"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Cancel checkout information and return to cart",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/cart.html"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Checkout"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/checkout-step-one.html"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Cancel"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/cart.html"
+        },
+        {
+          "action": "expectText",
+          "text": "Your Cart"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Open the navigation menu",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/inventory.html"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Open Menu"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "Dynamic Catalog"
+        }
+      ],
+      "needsReview": false
+    }
+  ]
+}

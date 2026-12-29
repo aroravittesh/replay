@@ -1,183 +1,321 @@
 {
-  "baseUrl": "https://books.toscrape.com",
+  "baseUrl": "https://www.saucedemo.com",
+  "login": [
+    {
+      "action": "goto",
+      "path": "/"
+    },
+    {
+      "action": "fill",
+      "target": {
+        "placeholder": "Username"
+      },
+      "value": "$SAUCE_USERNAME"
+    },
+    {
+      "action": "fill",
+      "target": {
+        "placeholder": "Password"
+      },
+      "value": "$SAUCE_PASSWORD"
+    },
+    {
+      "action": "click",
+      "target": {
+        "role": "button",
+        "name": "Login"
+      }
+    },
+    {
+      "action": "expectUrl",
+      "contains": "/inventory.html"
+    }
+  ],
   "tests": [
     {
-      "name": "Browse from home to travel books",
+      "name": "View backpack details and return to products",
       "steps": [
         {
           "action": "goto",
-          "path": "/"
+          "path": "/inventory.html"
         },
         {
           "action": "click",
           "target": {
-            "role": "link",
-            "name": "Travel"
+            "css": "[id=\"item_4_title_link\"]"
           }
         },
         {
+          "action": "expectUrl",
+          "contains": "/inventory-item.html?id=4"
+        },
+        {
           "action": "expectText",
-          "text": "It's Only the Himalayas"
+          "text": "Sauce Labs Backpack"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Back to products"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/inventory.html"
+        },
+        {
+          "action": "expectText",
+          "text": "Products"
         }
       ],
       "needsReview": false
     },
     {
-      "name": "Switch from travel to mystery",
+      "name": "View bike light details",
       "steps": [
         {
           "action": "goto",
-          "path": "/catalogue/category/books/travel_2/index.html"
+          "path": "/inventory.html"
         },
         {
           "action": "click",
           "target": {
-            "role": "link",
-            "name": "Mystery"
+            "css": "[id=\"item_0_img_link\"]"
           }
         },
         {
+          "action": "expectUrl",
+          "contains": "/inventory-item.html?id=0"
+        },
+        {
           "action": "expectText",
-          "text": "A Murder in Time"
+          "text": "Sauce Labs Bike Light"
         }
       ],
       "needsReview": false
     },
     {
-      "name": "Browse books from the home page",
+      "name": "Add a backpack from the product list",
       "steps": [
         {
           "action": "goto",
-          "path": "/"
+          "path": "/inventory.html"
         },
         {
           "action": "click",
           "target": {
-            "role": "link",
-            "name": "Books"
+            "css": "[id=\"add-to-cart-sauce-labs-backpack\"]"
           }
         },
         {
           "action": "expectText",
-          "text": "Tipping the Velvet"
+          "text": "Remove"
         }
       ],
       "needsReview": false
     },
     {
-      "name": "Return from a product to the books catalogue",
+      "name": "Add a backpack from its detail page",
       "steps": [
         {
           "action": "goto",
-          "path": "/catalogue/a-light-in-the-attic_1000/index.html"
-        },
-        {
-          "action": "expectText",
-          "text": "Product Description"
-        },
-        {
-          "action": "expectText",
-          "text": "Product Information"
+          "path": "/inventory-item.html?id=4"
         },
         {
           "action": "click",
           "target": {
-            "role": "link",
-            "name": "Books"
+            "role": "button",
+            "name": "Add to cart"
           }
         },
         {
           "action": "expectText",
-          "text": "Shakespeare's Sonnets"
+          "text": "Remove"
         }
       ],
       "needsReview": false
     },
     {
-      "name": "Return home from a product",
+      "name": "Return from the cart to shopping",
       "steps": [
         {
           "action": "goto",
-          "path": "/catalogue/tipping-the-velvet_999/index.html"
-        },
-        {
-          "action": "expectText",
-          "text": "Tipping the Velvet"
+          "path": "/inventory.html"
         },
         {
           "action": "click",
           "target": {
-            "role": "link",
-            "name": "Home"
+            "role": "button",
+            "name": "Cart, empty"
           }
         },
         {
+          "action": "expectUrl",
+          "contains": "/cart.html"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Continue Shopping"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/inventory.html"
+        },
+        {
           "action": "expectText",
-          "text": "All products"
+          "text": "Products"
         }
       ],
       "needsReview": false
     },
     {
-      "name": "View the second page of the full catalogue",
+      "name": "Enter valid checkout information for an added item",
       "steps": [
         {
           "action": "goto",
-          "path": "/catalogue/page-2.html"
+          "path": "/inventory.html"
+        },
+        {
+          "action": "click",
+          "target": {
+            "css": "[id=\"add-to-cart-sauce-labs-backpack\"]"
+          }
+        },
+        {
+          "action": "goto",
+          "path": "/checkout-step-one.html"
+        },
+        {
+          "action": "fill",
+          "target": {
+            "label": "First Name"
+          },
+          "value": "Test"
+        },
+        {
+          "action": "fill",
+          "target": {
+            "label": "Last Name"
+          },
+          "value": "User"
+        },
+        {
+          "action": "fill",
+          "target": {
+            "label": "Zip/Postal Code"
+          },
+          "value": "32601"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Continue"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/checkout-step-two.html"
         },
         {
           "action": "expectText",
-          "text": "In Her Wake"
+          "text": "Checkout: Overview"
         }
       ],
       "needsReview": false
     },
     {
-      "name": "Return from the second books page to the first",
+      "name": "Require a first name at checkout",
       "steps": [
         {
           "action": "goto",
-          "path": "/catalogue/category/books_1/page-2.html"
+          "path": "/checkout-step-one.html"
         },
         {
-          "action": "expectText",
-          "text": "How Music Works"
+          "action": "fill",
+          "target": {
+            "label": "Last Name"
+          },
+          "value": "User"
+        },
+        {
+          "action": "fill",
+          "target": {
+            "label": "Zip/Postal Code"
+          },
+          "value": "32601"
         },
         {
           "action": "click",
           "target": {
-            "role": "link",
-            "name": "Books"
+            "role": "button",
+            "name": "Continue"
           }
         },
         {
           "action": "expectText",
-          "text": "Tipping the Velvet"
+          "text": "Error: First Name is required"
+        }
+      ],
+      "needsReview": true
+    },
+    {
+      "name": "Cancel checkout information and return to cart",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/cart.html"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Checkout"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/checkout-step-one.html"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Cancel"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/cart.html"
+        },
+        {
+          "action": "expectText",
+          "text": "Your Cart"
         }
       ],
       "needsReview": false
     },
     {
-      "name": "Browse the second mystery page and return to mystery",
+      "name": "Open the navigation menu",
       "steps": [
         {
           "action": "goto",
-          "path": "/catalogue/category/books/mystery_3/page-2.html"
-        },
-        {
-          "action": "expectText",
-          "text": "The Exiled"
+          "path": "/inventory.html"
         },
         {
           "action": "click",
           "target": {
-            "role": "link",
-            "name": "Mystery"
+            "role": "button",
+            "name": "Open Menu"
           }
         },
         {
           "action": "expectText",
-          "text": "Sharp Objects"
+          "text": "Dynamic Catalog"
         }
       ],
       "needsReview": false

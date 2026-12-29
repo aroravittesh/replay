@@ -1,0 +1,114 @@
+// Shared by explore.ts, generate.ts and run.ts: the test format and how to run it
+import type { Browser, BrowserContext, Locator, Page } from "playwright";
+import { z } from "zod";
+
+export const Target = z.union([
+  z.object({ role: z.enum(["link", "button"]), name: z.string() }),
+  z.object({ label: z.string() }),
+  z.object({ placeholder: z.string() }),
+  z.object({ css: z.string() }),
+]);
+
+export const Step = z.union([
+  z.object({ action: z.literal("goto"), path: z.string() }),
+  z.object({ action: z.literal("fill"), target: Target, value: z.string() }),
+  z.object({ action: z.literal("click"), target: Target }),
+  z.object({ action: z.literal("expectText"), text: z.string() }),
+  z.object({ action: z.literal("expectUrl"), contains: z.string() }),
+]);
+
+export const Test = z.object({ name: z.string(), steps: z.array(Step).min(1) });
+
+export type Target = z.infer<typeof Target>;
+export type Step = z.infer<typeof Step>;
+export type Test = z.infer<typeof Test>;
+export type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
+
+export const TIMEOUT = 5000;
+
+// Things neither the explorer nor the AI may click
+export const RISKY =
+  /\b(delete|remove|pay|purchase|buy|finish|place order|submit order|confirm|reset|deactivate|unsubscribe|log ?out|sign ?out)\b/i;
+
+export function find(page: Page, t: Target): Locator {
+  if ("role" in t) return page.getByRole(t.role, { name: t.name, exact: true });
+  if ("label" in t) return page.getByLabel(t.label, { exact: true });
+  if ("placeholder" in t) return page.getByPlaceholder(t.placeholder, { exact: true });
+  return page.locator(t.css);
+}
+
+// Human-readable steps, so a failure doubles as reproduction steps
+export function describe(step: Step): string {
+  switch (step.action) {
+    case "goto": return `Go to ${step.path}`;
+    case "fill": return `Fill ${Object.values(step.target).join(" ")} with "${step.value}"`;
+    case "click": return `Click ${Object.values(step.target).join(" ")}`;
+    case "expectText": return `Expect to see "${step.text}"`;
+    case "expectUrl": return `Expect URL to contain "${step.contains}"`;
+  }
+}
+
+// "$SHOP_PASSWORD" is read from .env, so secrets never end up in a test file
+function resolve(value: string): string {
+  if (!/^\$[A-Z][A-Z0-9_]*$/.test(value)) return value;
+  const secret = process.env[value.slice(1)];
+  if (!secret) throw new Error(`${value.slice(1)} is missing. Add it to .env and run with --env-file=.env`);
+  return secret;
+}
+
+export async function runStep(page: Page, step: Step, baseUrl: string): Promise<void> {
+  switch (step.action) {
+    case "goto": {
+      const url = new URL(step.path, baseUrl);
+      if (url.origin !== new URL(baseUrl).origin) throw new Error(`Blocked: ${url.href} is another site`);
+      await page.goto(url.href, { timeout: 15000, waitUntil: "domcontentloaded" });
+      return;
+    }
+    case "fill":
+      await find(page, step.target).fill(resolve(step.value));
+      return;
+    case "click":
+      await find(page, step.target).click();
+      return;
+    case "expectText":
+      await page.getByText(step.text).filter({ visible: true }).first().waitFor({ state: "visible" });
+      return;
+    case "expectUrl":
+      await page.waitForURL((u) => u.href.includes(step.contains), { timeout: TIMEOUT, waitUntil: "commit" });
+      return;
+  }
+}
+
+// A clean browser session that cannot leave the site under test
+export async function newSession(browser: Browser, baseUrl: string, state?: StorageState): Promise<Page> {
+  const origin = new URL(baseUrl).origin;
+  const context = await browser.newContext({ storageState: state });
+  const page = await context.newPage();
+  page.setDefaultTimeout(TIMEOUT);
+
+  await context.route("**/*", (route) => {
+    const request = route.request();
+    const leaving = request.isNavigationRequest()
+      && request.frame() === page.mainFrame()
+      && new URL(request.url()).origin !== origin;
+    return leaving ? route.abort() : route.fallback();
+  });
+  return page;
+}
+
+// Run the login steps once and keep the cookies, so later sessions start signed in
+export async function login(browser: Browser, baseUrl: string, steps: Step[]) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  page.setDefaultTimeout(TIMEOUT);
+  try {
+    for (const step of steps) {
+      await runStep(page, step, baseUrl).catch((err) => {
+        throw new Error(`Login failed at "${describe(step)}": ${String(err.message ?? err).split("\n")[0]}`);
+      });
+    }
+    return { state: await context.storageState(), landedOn: page.url() };
+  } finally {
+    await context.close();
+  }
+}
