@@ -5,6 +5,7 @@ type Field = { tag: string; type: string; name: string; label: string };
 
 type PageInfo = {
   url: string;
+  pattern: string;
   title: string;
   depth: number;
   parent: string | null;
@@ -17,7 +18,7 @@ type PageInfo = {
 };
 
 type QueueItem = { url: string; depth: number; parent: string | null };
-type Options = { maxDepth: number; maxPages: number };
+type Options = { maxDepth: number; maxPages: number; maxPerPattern: number };
 
 // Give the same page one name: drop #section and any trailing slash
 function normalize(raw: string): string {
@@ -28,13 +29,23 @@ function normalize(raw: string): string {
   return u.href;
 }
 
-export async function explore(startUrl: string, { maxDepth, maxPages }: Options) {
+// Pages built from the same template share a pattern:
+// /catalogue/some-book_12/index.html  ->  /catalogue/:id/index.html
+function patternOf(url: string): string {
+  const u = new URL(url);
+  const path = u.pathname.split("/").map((part) => (/\d/.test(part) ? ":id" : part)).join("/");
+  const params = [...new Set(u.searchParams.keys())].sort();
+  return params.length ? `${path}?${params.join("&")}` : path;
+}
+
+export async function explore(startUrl: string, { maxDepth, maxPages, maxPerPattern }: Options) {
   const start = normalize(startUrl);
   const origin = new URL(start).origin;
 
   const queue: QueueItem[] = [{ url: start, depth: 0, parent: null }];
   const seen = new Set<string>([start]);
   const pages: PageInfo[] = [];
+  const patternCount = new Map<string, number>([[patternOf(start), 1]]);
 
   const browser = await chromium.launch({ headless: false });
 
@@ -46,7 +57,7 @@ export async function explore(startUrl: string, { maxDepth, maxPages }: Options)
       console.log(`[${pages.length + 1}/${maxPages}] depth ${depth}  ${url}`);
 
       const info: PageInfo = {
-        url, title: "", depth, parent, status: null,
+        url, pattern: patternOf(url), title: "", depth, parent, status: null,
         screenshot: null, links: [], buttons: [], fields: [], error: null,
       };
       pages.push(info);
@@ -99,6 +110,13 @@ export async function explore(startUrl: string, { maxDepth, maxPages }: Options)
           for (const link of info.links) {
             if (seen.has(link)) continue;
             seen.add(link);
+
+            // Skip this link if we already have enough pages like it
+            const pattern = patternOf(link);
+            const count = patternCount.get(pattern) ?? 0;
+            if (count >= maxPerPattern) continue;
+            patternCount.set(pattern, count + 1);
+
             queue.push({ url: link, depth: depth + 1, parent: url });
           }
         }
@@ -111,7 +129,7 @@ export async function explore(startUrl: string, { maxDepth, maxPages }: Options)
     await browser.close();
   }
 
-  // Everything we found but never opened, because of maxDepth or maxPages
+  // Everything we found but never opened, because of a limit
   const visited = new Set(pages.map((p) => p.url));
   const found = new Set(pages.flatMap((p) => p.links));
   return { pages, notVisited: [...found].filter((link) => !visited.has(link)) };
@@ -120,8 +138,9 @@ export async function explore(startUrl: string, { maxDepth, maxPages }: Options)
 const url = process.argv[2] ?? "https://books.toscrape.com";
 
 await mkdir("output", { recursive: true });
-const result = await explore(url, { maxDepth: 2, maxPages: 10 });
+const result = await explore(url, { maxDepth: 3, maxPages: 20, maxPerPattern: 2 });
 await writeFile("output/pages.json", JSON.stringify(result, null, 2));
 
 console.log(`\nVisited ${result.pages.length} pages, ${result.notVisited.length} found but not visited.`);
+console.log(`Page types: ${[...new Set(result.pages.map((p) => p.pattern))].join("  ")}`);
 console.log("Saved to output/pages.json");
