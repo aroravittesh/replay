@@ -1,11 +1,12 @@
 import { chromium, type Browser, type Page } from "playwright";
 import { mkdir } from "node:fs/promises";
 import { z } from "zod";
-import { describe, login, newSession, runStep, Step, Test, type StorageState, type Vars } from "./steps.ts";
+import { describe, login, newSession, ResetName, resetter, runStep, Step, Test, type StorageState, type Vars } from "./steps.ts";
 
 export const Suite = z.object({
   baseUrl: z.string(),
   login: z.array(Step).optional(),
+  reset: ResetName.optional(),        // puts the test data back before every test
   tests: z.array(Test.extend({
     needsReview: z.boolean().optional(),
     source: z.enum(["ai", "observed"]).optional(),
@@ -107,18 +108,22 @@ export async function runSuite(suite: Suite, options: RunOptions = {}): Promise<
   const results: Result[] = [];
   const startedAt = new Date().toISOString();
 
+  const reset = resetter(suite.reset);
   const signIn = async () =>
     suite.login ? (await login(browser, suite.baseUrl, suite.login, vars)).state : undefined;
 
   try {
+    await reset();
     let state = await signIn();
 
     for (const [i, test] of suite.tests.entries()) {
+      await reset();
       let r = await runTest(browser, test, suite.baseUrl, i + 1, outDir, state, vars);
 
       // Try a failure once more, with a fresh login in case the session ran out.
       // If it passes now, it's flaky rather than broken
       if (r.status === "failed") {
+        await reset();
         state = await signIn();
         const retry = await runTest(browser, test, suite.baseUrl, i + 1, outDir, state, vars);
         r = retry.status === "passed" ? { ...r, status: "flaky" } : retry;

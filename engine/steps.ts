@@ -1,5 +1,6 @@
 // Shared by the whole engine: the test format and how to run it
 import type { Browser, BrowserContext, Locator, Page } from "playwright";
+import { exec } from "node:child_process";
 import { z } from "zod";
 
 export const Target = z.union([
@@ -144,6 +145,24 @@ export async function newSession(browser: Browser, baseUrl: string, state?: Stor
     await (leaving ? route.abort() : route.fallback()).catch(() => {});
   });
   return page;
+}
+
+// An app that saves data fills up with leftovers from earlier tests, which then confuse later ones.
+// A site can name a command that puts its test database back to a known state. Only the NAME is
+// stored ("$REPLAY_RESET_SHOP"): the command lives in .env, so nothing else can choose what runs
+export const ResetName = z.string().regex(/^\$REPLAY_RESET_[A-Z0-9_]+$/, "Must look like $REPLAY_RESET_MYAPP");
+
+export function resetter(name?: string | null): () => Promise<void> {
+  if (!name) return async () => {};
+  const key = ResetName.parse(name).slice(1);
+  const command = process.env[key];
+  if (!command) throw new Error(`${key} is missing. Add it to .env and run with --env-file=.env`);
+  return () => new Promise((done, fail) => {
+    exec(command, { timeout: 30_000 }, (err, _out, stderr) => {
+      if (err) fail(new Error(`The reset command failed: ${(stderr || err.message).trim().split("\n")[0]}`));
+      else done();
+    });
+  });
 }
 
 // Run the login steps once and keep the cookies, so later sessions start signed in

@@ -14,6 +14,7 @@ type Job = {
   clicks: boolean;
   allow: string[];
   login: Step[] | null;
+  reset: string | null;
 };
 
 // Take the oldest waiting run. SKIP LOCKED means two workers can never take the same one,
@@ -24,7 +25,7 @@ async function nextJob(): Promise<Job | undefined> {
     FROM projects
     WHERE runs.id = (SELECT id FROM runs WHERE status = 'queued' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
       AND projects.id = runs.project_id
-    RETURNING runs.id, project_id, kind, target_url, vars, clicks, allow, login`);
+    RETURNING runs.id, project_id, kind, target_url, vars, clicks, allow, login, reset`);
   return job;
 }
 
@@ -44,6 +45,7 @@ async function learn(job: Job, options: Options): Promise<void> {
   const exploration = await explore(job.target_url, {
     ...options, maxDepth: 4, maxPages: 20, maxPerPattern: 2,
     maxClicksPerPage: job.clicks ? 25 : 0, login: job.login ?? undefined, allow: job.allow,
+    reset: job.reset ?? undefined,
   });
   await query("UPDATE runs SET exploration = $2 WHERE id = $1", [job.id, JSON.stringify(exploration)]);
 
@@ -76,6 +78,7 @@ async function check(job: Job, options: Options): Promise<void> {
   const suite: Suite = {
     baseUrl: new URL(job.target_url).origin,
     login: job.login ?? undefined,
+    reset: job.reset ?? undefined,
     tests: tests.map((t) => ({ name: t.name, source: t.source, steps: t.steps, knownErrors: t.known_errors })),
   };
   const output = await runSuite(suite, options);

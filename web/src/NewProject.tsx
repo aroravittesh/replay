@@ -12,7 +12,10 @@ export function NewProject({ onCreated }: { onCreated: (id: number) => void }) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     const get = (name: string) => String(form.get(name) ?? "").trim();
-    const box = (text: string) => (get("boxKind") === "label" ? { label: text } : { placeholder: text });
+    const box = (text: string) =>
+      get("boxKind") === "label" ? { label: text }
+        : get("boxKind") === "placeholder" ? { placeholder: text }
+          : { css: `input[name=${JSON.stringify(text)}]` };
     const login: Step[] | undefined = hasLogin ? [
       { action: "goto", path: get("loginPath") },
       { action: "fill", target: box(get("userBox")), value: `$${get("userVar")}` },
@@ -30,6 +33,7 @@ export function NewProject({ onCreated }: { onCreated: (id: number) => void }) {
         clicks,
         allow: get("allow").split(",").map((s) => s.trim()).filter(Boolean),
         login,
+        reset: get("reset") ? `$${get("reset")}` : undefined,
       });
       onCreated(project.id);
     } catch (err) {
@@ -62,6 +66,14 @@ export function NewProject({ onCreated }: { onCreated: (id: number) => void }) {
           <span className="font-normal text-soft">Replay avoids words like delete, pay and finish unless you list the button here.</span>
         </label>
       )}
+      {clicks && (
+        <label className="block">Reset command is saved as (optional)
+          <input name="reset" pattern="REPLAY_RESET_[A-Z0-9_]+" placeholder="REPLAY_RESET_MYAPP" className="field" />
+          <span className="font-normal text-soft">
+            If the app saves data, put a command in your .env file that restores its test database, and give its name here. Replay runs it before every test.
+          </span>
+        </label>
+      )}
 
       <label className="flex gap-3">
         <input type="checkbox" checked={hasLogin} onChange={(e) => setHasLogin(e.target.checked)} className="mt-1 size-4 shrink-0" />
@@ -76,6 +88,7 @@ export function NewProject({ onCreated }: { onCreated: (id: number) => void }) {
             <select name="boxKind" className="field">
               <option value="label">a label next to the box</option>
               <option value="placeholder">grey text inside the box</option>
+              <option value="name">the name attribute in the HTML</option>
             </select>
           </label>
           <label>Username box<input name="userBox" required defaultValue="Email" className="field" /></label>

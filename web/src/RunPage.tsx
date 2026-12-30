@@ -99,6 +99,20 @@ export function RunPage({ id }: { id: number }) {
 
       {live ? <Log lines={run.log} live /> : (
         <>
+          {run.suspects.length > 0 && (
+            <section className="mt-8">
+              <h2 className="text-xl font-bold">Worth a look</h2>
+              <p className="text-soft">Replay noticed these while exploring. They may already be bugs.</p>
+              <ul className="mt-3 space-y-3">
+                {run.suspects.map((s, i) => (
+                  <li key={i} className="border-l-4 border-flaky pl-3">
+                    <span className="block font-semibold first-letter:uppercase">{s.problem}</span>
+                    <a href={s.url} target="_blank" rel="noreferrer" className="break-all text-act underline underline-offset-2">{s.url}</a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <div className="mt-8">{run.bugs.map((b) => <BugCard key={b.id} bug={b} failed={failed} onError={setProblem} />)}</div>
           {run.bugs.length === 0 && failed.length > 0 && (
             <section className="mt-8">

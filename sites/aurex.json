@@ -1,0 +1,12 @@
+{
+  "url": "http://localhost:4200",
+  "clicks": true,
+  "reset": "$REPLAY_RESET_AUREX",
+  "login": [
+    { "action": "goto", "path": "/auth/login" },
+    { "action": "fill", "target": { "css": "input[name=email]" }, "value": "$AUREX_USERNAME" },
+    { "action": "fill", "target": { "css": "input[name=password]" }, "value": "$AUREX_PASSWORD" },
+    { "action": "click", "target": { "role": "button", "name": "Sign In" } },
+    { "action": "expectUrl", "contains": "/dashboard" }
+  ]
+}

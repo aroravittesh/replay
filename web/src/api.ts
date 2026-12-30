@@ -31,7 +31,7 @@ export type Bug = {
   detail: { failures: number[]; whatHappens: string; evidence: string; likelyCause: string };
 };
 
-export type Run = Omit<RunSummary, "results" | "bugs"> & { project_id: number; log: string[]; results: Result[]; bugs: Bug[] };
+export type Run = Omit<RunSummary, "results" | "bugs"> & { project_id: number; log: string[]; results: Result[]; bugs: Bug[]; suspects: { problem: string; url: string }[] };
 
 export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {

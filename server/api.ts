@@ -4,7 +4,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { z } from "zod";
 import { renderReport, type Bug } from "../engine/report.ts";
 import type { Result } from "../engine/run.ts";
-import { Step } from "../engine/steps.ts";
+import { ResetName, Step } from "../engine/steps.ts";
 import { query } from "./db.ts";
 
 export const app = express();
@@ -33,6 +33,7 @@ const NewProject = z.strictObject({
   clicks: z.boolean().default(false),
   allow: z.array(z.string().max(80)).max(20).default([]),
   login: z.array(Step).min(1).max(20).optional(),
+  reset: ResetName.optional(),
 });
 
 const NewRun = z.strictObject({
@@ -50,7 +51,7 @@ const project = async (id: unknown) => {
 };
 const run = async (id: unknown) => {
   const [row] = await query(
-    "SELECT id, project_id, kind, status, target_url, vars, log, error, created_at, started_at, finished_at FROM runs WHERE id = $1",
+    "SELECT id, project_id, kind, status, target_url, vars, log, error, created_at, started_at, finished_at, coalesce(exploration->'suspects', '[]') AS suspects FROM runs WHERE id = $1",
     [Id.parse(id)]);
   if (!row) throw new NotFound("No such run");
   return row;
@@ -64,9 +65,9 @@ app.get("/api/health", async (_req, res) => {
 app.post("/api/projects", async (req, res) => {
   const p = NewProject.parse(req.body);
   const [row] = await query(
-    `INSERT INTO projects (owner_id, name, url, clicks, allow, login)
-     VALUES ((SELECT id FROM users WHERE email = 'local@replay'), $1, $2, $3, $4, $5) RETURNING *`,
-    [p.name ?? new URL(p.url).host, p.url, p.clicks, p.allow, p.login ? JSON.stringify(p.login) : null]);
+    `INSERT INTO projects (owner_id, name, url, clicks, allow, login, reset)
+     VALUES ((SELECT id FROM users WHERE email = 'local@replay'), $1, $2, $3, $4, $5, $6) RETURNING *`,
+    [p.name ?? new URL(p.url).host, p.url, p.clicks, p.allow, p.login ? JSON.stringify(p.login) : null, p.reset ?? null]);
   res.status(201).json(row);
 });
 

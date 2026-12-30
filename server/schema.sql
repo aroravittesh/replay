@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS projects (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- The NAME of a command in .env that resets the test data, like $REPLAY_RESET_SHOP. Never the command
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS reset TEXT;
+
 -- learn: explore a working site and save a baseline.   check: run the baseline and report bugs
 CREATE TABLE IF NOT EXISTS runs (
   id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

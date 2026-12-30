@@ -6,7 +6,8 @@ import { hasGeneratedId, isRisky, stablePart, Test, type Step } from "./steps.ts
 
 export type GeneratedTest = Test & { needsReview: boolean; source: "ai" | "observed" };
 
-export async function generateTests({ pages, login, allow }: Exploration, log: (line: string) => void = console.log) {
+export async function generateTests({ pages, login, allow, reset }: Exploration, log: (line: string) => void = console.log) {
+  const fixedIds = !!reset;    // the test data is the same every time, so ids in addresses are too
   const usable = pages.filter((p) => !p.error);
   if (usable.length === 0) throw new Error("The explorer found no usable pages.");
 
@@ -27,7 +28,7 @@ export async function generateTests({ pages, login, allow }: Exploration, log: (
       opens: c.opens && pathOf(c.opens),
       reveals: c.reveals,
     })),
-    fields: typeable(p).map(({ type, label, placeholder }) => ({ type, label, placeholder })),
+    fields: typeable(p).map(({ type, label, placeholder, css }) => ({ type, label, placeholder, css: label || placeholder ? null : css })),
     forms: p.forms.map((f) => ({ ...f, opens: f.opens && pathOf(f.opens) })),
     text: p.text.slice(0, 30).map((t) => t.slice(0, 100)),
   }));
@@ -36,13 +37,12 @@ export async function generateTests({ pages, login, allow }: Exploration, log: (
 You get a JSON summary of the pages a crawler found. Write 6 to 10 tests.
 ${login ? "The browser is already logged in when each test starts. Do not test the login itself.\n" : ""}
 In the summary, "opens" is the page a click leads to, and "reveals" is new text the crawler saw after clicking.
-"forms" shows what really happened when the crawler filled a form with those values and sent it.
+"forms" shows what really happened when the crawler filled a form with those values and sent it. If it has an "opener", click that first to bring the form up.
 
 Rules:
 - Every test starts with a goto step using a path from the summary, and ends with an expect step.
 - Each test starts in a clean session, so set up whatever it needs (for example, add an item first).
-- Never goto a path containing a long generated id. Open such pages by clicking to them.
-- Only click or fill things listed for the page the test is on at that moment.
+${fixedIds ? "" : "- Never goto a path containing a long generated id. Open such pages by clicking to them.\n"}- Only click or fill things listed for the page the test is on at that moment.
 - Copy targets, labels, placeholders and texts exactly.
 - Test real user journeys: complete flows, forms with valid and with missing input. Cover different page types.
 - If a page has "forms", write one test that fills it with exactly those values, and one with a value missing.
@@ -61,6 +61,7 @@ Rules:
 
     let url: string | null = null;    // where the test should be now, null = can't know
     let filled = new Map<string, string>();   // what has been typed into the current page
+    let popup: PageInfo["forms"][number] | undefined;   // the form a click has just brought up
     let earlier: string[] = [];       // text from pages this test already visited
     let revealed: string[] = [];
     let needsReview = false;
@@ -73,7 +74,7 @@ Rules:
       if (step.action === "goto") {
         const next = usable.find((p) => pathOf(p.url) === step.path);
         if (!next) return no(`unknown path ${step.path}`);
-        if (hasGeneratedId(step.path)) return no("starts on a page whose address will change");
+        if (!fixedIds && hasGeneratedId(step.path)) return no("starts on a page whose address will change");
         url = next.url;
         filled = new Map();
         revealed = [];
@@ -88,19 +89,37 @@ Rules:
         else return no(`text "${step.text}" was never seen there`);
       } else if (step.action === "fill") {
         const t = step.target;
-        if (!("label" in t) && !("placeholder" in t)) return no("fill needs a label or placeholder");
+        if ("role" in t) return no("fill needs a text field");
         if (!page) return no("can't confirm which form this is");
+        const inPopup = popup?.fills.some((x) => JSON.stringify(x.target) === JSON.stringify(t));
         const matches = typeable(page).filter((f) =>
-          "label" in t ? f.label === t.label : f.placeholder === t.placeholder);
-        if (matches.length !== 1) return no(`no single field called ${Object.values(t)[0]}`);
+          "label" in t ? f.label === t.label : "placeholder" in t ? f.placeholder === t.placeholder : f.css === t.css);
+        if (!inPopup && matches.length !== 1) return no(`no single field called ${Object.values(t)[0]}`);
         filled.set(JSON.stringify(t), step.value);
       } else {
         if (!page) return no(`can't confirm ${Object.values(step.target).join(" ")} exists`);
         const wanted = JSON.stringify(step.target);
+
+        // Sending the form in a pop-up. Its button isn't in the page's own list
+        if (popup && wanted === JSON.stringify(popup.submit)) {
+          const same = popup.fills.every((x) => filled.get(JSON.stringify(x.target)) === x.value);
+          if (!same) needsReview = true;
+          earlier = [...earlier, ...page.headings, ...page.text];
+          if (same && popup.opens) {
+            url = popup.opens;
+            if (test.steps[i + 1]?.action !== "expectUrl") steps.push({ action: "expectUrl", contains: stablePart(pathOf(url)) });
+          } else if (same) revealed = [...revealed, ...popup.reveals];
+          else url = null;
+          filled = new Map();
+          popup = undefined;
+          continue;
+        }
+
         const el: PageInfo["clickable"][number] | undefined =
           page.clickable.find((c) => JSON.stringify(c.target) === wanted);
         if (!el) return no(`no such element: ${Object.values(step.target).join(" ")}`);
         if (isRisky(el.name, allow)) return no(`risky click: ${el.name}`);
+        popup = page.forms.find((f) => f.opener && JSON.stringify(f.opener) === wanted);
 
         earlier = [...earlier, ...page.headings, ...page.text];
 
@@ -153,15 +172,42 @@ Rules:
     };
 
     for (const page of usable) {
-      if (hasGeneratedId(pathOf(page.url))) continue;
+      if (!fixedIds && hasGeneratedId(pathOf(page.url))) continue;
+
+      // The page opens, its heading is there, and its numbers are still right
+      const heading = page.headings.find((h) => page.stable.includes(h));
+      const numbers = page.stable.filter((t) => /\d/.test(t) && t.length >= 3 && t !== heading).slice(0, 8);
+      const texts = [...(heading ? [heading] : []), ...numbers];
+      if (texts.length > 0) {
+        tests.push({
+          name: `Open ${pathOf(page.url)}`, needsReview: false, source: "observed",
+          steps: [{ action: "goto", path: pathOf(page.url) }, ...texts.map((text): Step => ({ action: "expectText", text }))],
+        });
+      }
       for (const c of page.clickable) {
         if (!c.clicked) continue;
         const where = "css" in c.target ? ` ${c.target.css}` : "";
         add(page, `Click "${c.name}"${where} on ${pathOf(page.url)}`, [{ action: "click", target: c.target }], c);
       }
       for (const f of page.forms) {
-        const fills = f.fills.map((x): Step => ({ action: "fill", ...x }));
-        add(page, `Send the form on ${pathOf(page.url)}`, [...fills, { action: "click", target: f.submit }], f);
+        const fills: Step[] = [
+        ...(f.opener ? [{ action: "click" as const, target: f.opener }] : []),
+        ...f.fills.map((x): Step => ({ action: "fill", ...x })),
+      ];
+        add(page, `Send the ${f.opener ? `"${"name" in f.opener ? f.opener.name : "pop-up"}" ` : ""}form on ${pathOf(page.url)}`, [...fills, { action: "click", target: f.submit }], f);
+
+        // With known test data, the numbers it produces should be the same every time too.
+        // A separate test, because live prices would make it fail and drop out of the baseline
+        const numbers = f.reveals.filter((t) => /\d/.test(t) && t.length >= 3 && t.length <= 40).slice(0, 5);
+        if (fixedIds && !f.opens && numbers.length > 0) {
+          tests.push({
+            name: `Numbers after sending the form on ${pathOf(page.url)}`, needsReview: false, source: "observed",
+            steps: [
+              { action: "goto", path: pathOf(page.url) }, ...fills, { action: "click", target: f.submit },
+              ...numbers.map((text): Step => ({ action: "expectText", text })),
+            ],
+          });
+        }
       }
     }
     return tests.slice(0, 60);
@@ -201,5 +247,5 @@ Rules:
   log(`\nKept ${aiCount} of ${response.output_parsed.tests.length} AI tests, plus ${observed.length} observed checks.`);
   log(`Tokens: ${response.usage?.input_tokens} in, ${response.usage?.output_tokens} out`);
 
-  return { baseUrl, login: login ?? undefined, tests: kept };
+  return { baseUrl, login: login ?? undefined, reset, tests: kept };
 }
