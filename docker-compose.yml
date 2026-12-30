@@ -1,0 +1,19 @@
+# Postgres for local development. Start: docker compose up -d   Stop: docker compose down
+name: replay
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: replay
+      POSTGRES_PASSWORD: replay
+      POSTGRES_DB: replay
+    ports:
+      - "127.0.0.1:5433:5432"   # 5433, so it can't clash with another Postgres on this computer
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U replay"]
+      interval: 2s
+      retries: 20
+volumes:
+  db-data:

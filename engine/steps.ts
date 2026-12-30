@@ -1,4 +1,4 @@
-// Shared by explore.ts, generate.ts and run.ts: the test format and how to run it
+// Shared by the whole engine: the test format and how to run it
 import type { Browser, BrowserContext, Locator, Page } from "playwright";
 import { z } from "zod";
 
@@ -66,14 +66,20 @@ export function describe(step: Step): string {
 }
 
 // "$SHOP_PASSWORD" is read from .env, so secrets never end up in a test file
-function resolve(value: string): string {
+export type Vars = Record<string, string | undefined>;
+
+// Replay's own secrets. A test must never be able to type these into a website
+const PRIVATE = /^(OPENAI_|DATABASE_|REPLAY_|PG)/;
+
+function resolve(value: string, vars: Vars): string {
   if (!/^\$[A-Z][A-Z0-9_]*$/.test(value)) return value;
-  const secret = process.env[value.slice(1)];
+  if (PRIVATE.test(value.slice(1))) throw new Error(`${value.slice(1)} is private to Replay and can't be used in a test`);
+  const secret = vars[value.slice(1)];
   if (!secret) throw new Error(`${value.slice(1)} is missing. Add it to .env and run with --env-file=.env`);
   return secret;
 }
 
-export async function runStep(page: Page, step: Step, baseUrl: string): Promise<void> {
+export async function runStep(page: Page, step: Step, baseUrl: string, vars: Vars = process.env): Promise<void> {
   switch (step.action) {
     case "goto": {
       const url = new URL(step.path, baseUrl);
@@ -83,7 +89,7 @@ export async function runStep(page: Page, step: Step, baseUrl: string): Promise<
     }
     case "fill": {
       const box = find(page, step.target);
-      const value = resolve(step.value);
+      const value = resolve(step.value, vars);
       await box.fill(value);
       await page.waitForTimeout(50);
       const kept = await box.inputValue();
@@ -129,13 +135,13 @@ export async function newSession(browser: Browser, baseUrl: string, state?: Stor
 }
 
 // Run the login steps once and keep the cookies, so later sessions start signed in
-export async function login(browser: Browser, baseUrl: string, steps: Step[]) {
+export async function login(browser: Browser, baseUrl: string, steps: Step[], vars: Vars = process.env) {
   const context = await browser.newContext();
   const page = await context.newPage();
   page.setDefaultTimeout(TIMEOUT);
   try {
     for (const step of steps) {
-      await runStep(page, step, baseUrl).catch((err) => {
+      await runStep(page, step, baseUrl, vars).catch((err) => {
         throw new Error(`Login failed at "${describe(step)}": ${String(err.message ?? err).split("\n")[0]}`);
       });
     }
