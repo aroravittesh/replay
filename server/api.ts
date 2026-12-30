@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+import { resolve, sep } from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { renderReport, type Bug } from "../engine/report.ts";
@@ -84,13 +86,16 @@ app.get("/api/projects/:id", async (req, res) => {
   const tests = await query("SELECT id, name, source, steps FROM tests WHERE project_id = $1 AND active ORDER BY id", [p.id]);
   const runs = await query(`
     SELECT r.id, r.kind, r.status, r.target_url, r.vars, r.error, r.created_at, r.finished_at,
-      count(x.id) FILTER (WHERE x.status = 'passed')::int AS passed,
-      count(x.id) FILTER (WHERE x.status = 'failed')::int AS failed,
-      count(x.id) FILTER (WHERE x.status = 'flaky')::int AS flaky,
+      coalesce(json_agg(json_build_object('name', x.name, 'status', x.status) ORDER BY x.position)
+        FILTER (WHERE x.id IS NOT NULL), '[]') AS results,
       (SELECT count(*)::int FROM bugs WHERE run_id = r.id) AS bugs
     FROM runs r LEFT JOIN results x ON x.run_id = r.id
     WHERE r.project_id = $1 GROUP BY r.id ORDER BY r.id DESC LIMIT 50`, [p.id]);
-  res.json({ ...p, tests, runs });
+  const [verdicts] = await query(`
+    SELECT count(*) FILTER (WHERE verdict = 'real')::int AS real,
+           count(*) FILTER (WHERE verdict = 'false_alarm')::int AS false_alarm
+    FROM bugs JOIN runs ON runs.id = bugs.run_id WHERE runs.project_id = $1`, [p.id]);
+  res.json({ ...p, tests, runs, verdicts });
 });
 
 for (const kind of ["learn", "check"] as const) {
@@ -124,6 +129,14 @@ app.get("/api/runs/:id/report", async (req, res) => {
   res.set("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'").send(html);
 });
 
+const SCREENSHOTS = resolve("output/runs") + sep;
+app.get("/api/results/:id/screenshot", async (req, res) => {
+  const [row] = await query("SELECT detail->>'screenshot' AS path FROM results WHERE id = $1", [Id.parse(req.params.id)]);
+  const path = row?.path ? resolve(row.path) : "";
+  if (!path.startsWith(SCREENSHOTS)) throw new NotFound("No screenshot");
+  res.sendFile(path, (err) => { if (err && !res.headersSent) res.status(404).json({ error: "No screenshot" }); });
+});
+
 // Was Replay right? This is how we'll measure false alarms
 app.patch("/api/bugs/:id", async (req, res) => {
   const { verdict } = z.strictObject({ verdict: z.enum(["real", "false_alarm"]).nullable() }).parse(req.body);
@@ -131,6 +144,9 @@ app.patch("/api/bugs/:id", async (req, res) => {
   if (!row) throw new NotFound("No such bug");
   res.json(row);
 });
+
+// The dashboard, once "vite build" has made it
+app.use(express.static(fileURLToPath(new URL("../web/dist", import.meta.url))));
 
 app.use((_req, res) => { res.status(404).json({ error: "Not found" }); });
 

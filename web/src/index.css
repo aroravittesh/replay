@@ -1,0 +1,27 @@
+@import "tailwindcss";
+@import "@fontsource-variable/schibsted-grotesk";
+
+@theme {
+  --font-sans: "Schibsted Grotesk Variable", system-ui, sans-serif;
+  --color-ink: #16243f;
+  --color-soft: #5a6884;
+  --color-line: #d5dce8;
+  --color-wash: #eff3f9;
+  --color-act: #2746c7;
+  --color-pass: #8fb8ad;
+  --color-fail: #d02745;
+  --color-flaky: #d99a00;
+}
+
+@layer base {
+  body { @apply bg-white text-ink; }
+  :focus-visible { outline: 2px solid var(--color-act); outline-offset: 2px; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; opacity: 0.5; }
+}
+
+@layer components {
+  .field { @apply mt-1 block w-full rounded border border-soft/60 bg-white px-3 py-2 font-normal; }
+  .primary { @apply rounded bg-act px-4 py-2 font-semibold text-white hover:bg-ink; }
+  .secondary { @apply rounded border border-soft/60 px-4 py-2 font-semibold hover:bg-wash; }
+}

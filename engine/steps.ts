@@ -54,12 +54,24 @@ export function find(page: Page, t: Target): Locator {
   return page.locator(t.css);
 }
 
+// Apps often change the address a moment before they draw the new page, so the old page's
+// buttons can still be there. Wait until the target matches exactly one thing
+async function findOne(page: Page, t: Target): Promise<Locator> {
+  const target = find(page, t);
+  for (const end = Date.now() + TIMEOUT; Date.now() < end; await page.waitForTimeout(50)) {
+    if ((await target.count()) === 1) break;
+  }
+  return target;
+}
+
+const nameOf = (t: Target) => ("role" in t ? `${t.role} ${t.name}` : Object.values(t)[0]);
+
 // Human-readable steps, so a failure doubles as reproduction steps
 export function describe(step: Step): string {
   switch (step.action) {
     case "goto": return `Go to ${step.path}`;
-    case "fill": return `Fill ${Object.values(step.target).join(" ")} with "${step.value}"`;
-    case "click": return `Click ${Object.values(step.target).join(" ")}`;
+    case "fill": return `Fill ${nameOf(step.target)} with "${step.value}"`;
+    case "click": return `Click ${nameOf(step.target)}`;
     case "expectText": return `Expect to see "${step.text}"`;
     case "expectUrl": return `Expect URL to contain "${step.contains}"`;
   }
@@ -88,7 +100,7 @@ export async function runStep(page: Page, step: Step, baseUrl: string, vars: Var
       return;
     }
     case "fill": {
-      const box = find(page, step.target);
+      const box = await findOne(page, step.target);
       const value = resolve(step.value, vars);
       await box.fill(value);
       await page.waitForTimeout(50);
@@ -100,7 +112,7 @@ export async function runStep(page: Page, step: Step, baseUrl: string, vars: Var
       return;
     }
     case "click":
-      await find(page, step.target).click();
+      await (await findOne(page, step.target)).click();
       return;
     case "expectText":
       await page.getByText(step.text).filter({ visible: true }).first().waitFor({ state: "visible" });

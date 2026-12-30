@@ -1,4 +1,4 @@
-// Starts everything: npx tsx --env-file=.env server/start.ts
+// Starts everything: npm start
 import { app } from "./api.ts";
 import { setUpDatabase } from "./db.ts";
 import { startWorker } from "./worker.ts";
@@ -22,5 +22,5 @@ await new Promise<void>((resolve) => {
     process.exit(1);
   });
 });
-console.log(`Replay is running at http://localhost:${port}/api/projects  (Ctrl+C to stop)`);
+console.log(`Replay is running at http://localhost:${port}  (Ctrl+C to stop)`);
 await startWorker();
