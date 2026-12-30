@@ -30,6 +30,23 @@ export const TIMEOUT = 5000;
 export const RISKY =
   /\b(delete|remove|pay|purchase|buy|finish|place order|submit order|confirm|reset|deactivate|unsubscribe|log ?out|sign ?out)\b/i;
 
+// Database ids like 01HHJC7RERZ0M3VDGS6X9HM33A differ between two copies of the same site,
+// so tests must not depend on them
+const GENERATED_ID =
+  /\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?=[0-9a-z]*\d)[0-9a-hjkmnp-tv-z]{26}|(?=[0-9a-f]*\d)[0-9a-f]{16,})\b/i;
+
+export const hasGeneratedId = (s: string) => GENERATED_ID.test(s);
+
+// "/product/01HHJC7R..." -> "/product/"
+export function stablePart(path: string): string {
+  const match = GENERATED_ID.exec(path);
+  return match ? path.slice(0, match.index) : path;
+}
+
+// Risky words can be allowed one by one in the site file, for example "allow": ["Finish"]
+export const isRisky = (name: string, allow: string[] = []) =>
+  RISKY.test(name) && !allow.some((a) => a.toLowerCase() === name.trim().toLowerCase());
+
 export function find(page: Page, t: Target): Locator {
   if ("role" in t) return page.getByRole(t.role, { name: t.name, exact: true });
   if ("label" in t) return page.getByLabel(t.label, { exact: true });
@@ -64,9 +81,18 @@ export async function runStep(page: Page, step: Step, baseUrl: string): Promise<
       await page.goto(url.href, { timeout: 15000, waitUntil: "domcontentloaded" });
       return;
     }
-    case "fill":
-      await find(page, step.target).fill(resolve(step.value));
+    case "fill": {
+      const box = find(page, step.target);
+      const value = resolve(step.value);
+      await box.fill(value);
+      await page.waitForTimeout(50);
+      const kept = await box.inputValue();
+      if (kept !== value) {
+        const secret = value !== step.value;
+        throw new Error(secret ? "The field did not keep the text" : `Typed "${value}" but the field contains "${kept}"`);
+      }
       return;
+    }
     case "click":
       await find(page, step.target).click();
       return;
@@ -86,12 +112,18 @@ export async function newSession(browser: Browser, baseUrl: string, state?: Stor
   const page = await context.newPage();
   page.setDefaultTimeout(TIMEOUT);
 
-  await context.route("**/*", (route) => {
+  await context.route("**/*", async (route) => {
     const request = route.request();
-    const leaving = request.isNavigationRequest()
-      && request.frame() === page.mainFrame()
-      && new URL(request.url()).origin !== origin;
-    return leaving ? route.abort() : route.fallback();
+    let leaving = false;
+    if (request.isNavigationRequest() && new URL(request.url()).origin !== origin) {
+      try {
+        leaving = request.frame().parentFrame() === null;   // embedded frames may load other sites
+      } catch {
+        leaving = true;   // a new tab that is only just opening has no frame yet
+      }
+    }
+    // The session can close while a request is in flight, which is fine
+    await (leaving ? route.abort() : route.fallback()).catch(() => {});
   });
   return page;
 }

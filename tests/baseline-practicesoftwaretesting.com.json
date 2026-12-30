@@ -1,0 +1,322 @@
+{
+  "baseUrl": "https://practicesoftwaretesting.com",
+  "tests": [
+    {
+      "name": "Search for a term with no matching products",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/"
+        },
+        {
+          "action": "fill",
+          "target": {
+            "label": "Search"
+          },
+          "value": "Test"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Search"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "Searched for: Test"
+        },
+        {
+          "action": "expectText",
+          "text": "There are no products found."
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Submit an empty search",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/"
+        },
+        {
+          "action": "fill",
+          "target": {
+            "label": "Search"
+          },
+          "value": ""
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Search"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "Practice Software Testing - Toolshop"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Contact form requires a subject",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Contact"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/contact"
+        },
+        {
+          "action": "fill",
+          "target": {
+            "label": "First name"
+          },
+          "value": "Alex"
+        },
+        {
+          "action": "fill",
+          "target": {
+            "label": "Last name"
+          },
+          "value": "Smith"
+        },
+        {
+          "action": "fill",
+          "target": {
+            "label": "Email address"
+          },
+          "value": "alex@example.com"
+        },
+        {
+          "action": "fill",
+          "target": {
+            "label": "Message *"
+          },
+          "value": "Please help me with a product question."
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Send"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "Subject is required"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Login requires email and password",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Sign in"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/auth/login"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Login"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "Email is required"
+        },
+        {
+          "action": "expectText",
+          "text": "Password is required"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Registration validates missing details",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/auth/login"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Register your account"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/auth/register"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Register"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "First name is required"
+        },
+        {
+          "action": "expectText",
+          "text": "Country is required"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Open password recovery from login",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/auth/login"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Forgot your Password?"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/auth/forgot-password"
+        },
+        {
+          "action": "expectText",
+          "text": "Forgot Password"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Browse the next page of hand tools",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/category/hand-tools"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Next"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "Sledgehammer"
+        },
+        {
+          "action": "expectText",
+          "text": "Wood Saw"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Browse the next page of other tools",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/category/other"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Next"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "Flat-Head Wood Screws"
+        },
+        {
+          "action": "expectText",
+          "text": "Tool Cabinet"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Open the privacy policy",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "link",
+            "name": "Privacy Policy"
+          }
+        },
+        {
+          "action": "expectUrl",
+          "contains": "/privacy"
+        },
+        {
+          "action": "expectText",
+          "text": "Privacy Policy for Toolshop"
+        }
+      ],
+      "needsReview": false
+    },
+    {
+      "name": "Open the chat assistant on the rentals page",
+      "steps": [
+        {
+          "action": "goto",
+          "path": "/rentals"
+        },
+        {
+          "action": "click",
+          "target": {
+            "role": "button",
+            "name": "Open chat"
+          }
+        },
+        {
+          "action": "expectText",
+          "text": "Chat Assistant"
+        },
+        {
+          "action": "expectText",
+          "text": "Hi! How can I help you today?"
+        }
+      ],
+      "needsReview": false
+    }
+  ]
+}

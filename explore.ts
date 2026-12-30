@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from "playwright";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { find, login, newSession, RISKY, type StorageState, type Step, type Target } from "./steps.ts";
+import { find, hasGeneratedId, isRisky, login, newSession, RISKY, type StorageState, type Step, type Target } from "./steps.ts";
 
 type Field = { tag: string; type: string; name: string; label: string; placeholder: string };
 
@@ -46,6 +46,7 @@ type Options = {
   maxPerPattern: number;
   maxClicksPerPage: number;   // 0 = only follow links, never click
   login?: Step[];
+  allow?: string[];           // risky buttons the owner has approved
 };
 
 // Give the same page one name: drop #section and any trailing slash
@@ -121,7 +122,7 @@ async function findClickable(page: Page, origin: string): Promise<(Clickable & {
     // Prefer the visible name, fall back to an id when the name is missing or repeated
     const options: Target[] = [];
     if (c.name) options.push({ role: c.role, name: c.name });
-    if (c.css) options.push({ css: c.css });
+    if (c.css && !hasGeneratedId(c.css)) options.push({ css: c.css });
 
     for (const target of options) {
       if ((await find(page, target).count()) !== 1) continue;
@@ -180,9 +181,10 @@ async function tryClick(
     for (const f of fills) await find(page, f.target).fill(f.value, { timeout: 3000 });
     await find(page, target).click({ timeout: 3000 });
     await page.waitForTimeout(300);
+    const early = await visibleText(page).catch(() => []);   // messages that vanish after a moment
     await settle(page);
     const now = normalize(page.url());
-    const reveals = (await visibleText(page)).filter((t) => !before.has(t)).slice(0, 10);
+    const reveals = clean([...early, ...(await visibleText(page))]).filter((t) => !before.has(t)).slice(0, 10);
     return now === start ? { opens: null, reveals } : { opens: now, reveals: [] };
   } catch {
     return null;
@@ -212,6 +214,7 @@ export async function explore(startUrl: string, options: Options) {
     const seen = new Set<string>([start]);
     const patternCount = new Map<string, number>([[patternOf(start), 1]]);
     const opened = new Map<string, string>();   // so pages of the same type need clicking only once
+    const history = new Map<string, { effect: Pick<Clickable, "opens" | "reveals">; times: number }>();
 
     while (queue.length > 0 && pages.length < maxPages) {
       const { url, depth, parent } = queue.shift()!;
@@ -274,11 +277,19 @@ export async function explore(startUrl: string, options: Options) {
             if (known) {
               c.opens = known;
               c.clicked = true;
-            } else if (firstOfItsKind && clicks < maxClicksPerPage && !RISKY.test(c.name)) {
+            } else if ((history.get(JSON.stringify(c.target))?.times ?? 0) >= 3) {
+              // Did the same on three page types: it's part of the header or footer
+              Object.assign(c, history.get(JSON.stringify(c.target))!.effect, { clicked: true });
+            } else if (firstOfItsKind && clicks < maxClicksPerPage && !isRisky(c.name, options.allow)) {
               clicks++;
               const effect = await tryClick(browser, url, c.target, state);
               if (effect) {
                 Object.assign(c, effect, { clicked: true });
+                const id = JSON.stringify(c.target);
+                const before = history.get(id);
+                const same = before?.effect.opens === effect.opens
+                  && before.effect.reveals.length === effect.reveals.length;
+                history.set(id, { effect, times: same ? before.times + 1 : 1 });
                 if (effect.opens) opened.set(key, effect.opens);
                 const what = effect.opens ? `opens ${effect.opens.slice(origin.length)}`
                   : effect.reveals.length ? `shows "${effect.reveals[0]}"` : "no visible change";
@@ -294,7 +305,7 @@ export async function explore(startUrl: string, options: Options) {
         // (a Cancel button often counts as "submit" in HTML, so rule those out, and prefer
         // the button that complained about the empty form over one that just moved on)
         const submits = info.clickable.filter((c) =>
-          c.submit && c.clicked && !RISKY.test(c.name) && !/\b(cancel|back|close|clear)\b/i.test(c.name));
+          c.submit && c.clicked && !isRisky(c.name, options.allow) && !/\b(cancel|back|close|clear)\b/i.test(c.name));
         const submit = submits.find((c) => !c.opens && c.reveals.length > 0) ?? submits[0];
         const fills = submit ? await planFills(page, info.fields) : null;
         if (submit && fills) {
@@ -338,17 +349,18 @@ export async function explore(startUrl: string, options: Options) {
   // Everything we found but never opened, because of a limit
   const visited = new Set(pages.map((p) => p.url));
   const found = new Set(pages.flatMap((p) => p.links));
-  return { login: options.login ?? null, pages, notVisited: [...found].filter((link) => !visited.has(link)) };
+  return { login: options.login ?? null, allow: options.allow ?? [], pages, notVisited: [...found].filter((link) => !visited.has(link)) };
 }
 
 // Usage: explore.ts <url>   or   explore.ts sites/my-app.json
 const arg = process.argv[2] ?? "https://books.toscrape.com";
-const site: { url: string; login?: Step[]; clicks?: boolean } =
+const site: { url: string; login?: Step[]; clicks?: boolean; allow?: string[] } =
   arg.endsWith(".json") ? JSON.parse(await readFile(arg, "utf8")) : { url: arg };
 
 await mkdir("output", { recursive: true });
 const result = await explore(site.url, {
-  maxDepth: 4, maxPages: 20, maxPerPattern: 2, maxClicksPerPage: site.clicks ? 15 : 0, login: site.login,
+  maxDepth: 4, maxPages: 20, maxPerPattern: 2, maxClicksPerPage: site.clicks ? 25 : 0,
+  login: site.login, allow: site.allow,
 });
 await writeFile("output/pages.json", JSON.stringify(result, null, 2));
 

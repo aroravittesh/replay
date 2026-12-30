@@ -1,6 +1,7 @@
 {
   "url": "https://www.saucedemo.com",
   "clicks": true,
+  "allow": ["Finish"],
   "login": [
     { "action": "goto", "path": "/" },
     { "action": "fill", "target": { "placeholder": "Username" }, "value": "$SAUCE_USERNAME" },
