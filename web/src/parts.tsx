@@ -1,3 +1,4 @@
+import { motion } from "framer-motion";
 import type { ReactNode } from "react";
 import type { RunStatus, Status } from "./api";
 
@@ -60,26 +61,42 @@ export function stateDot(run: RunLike): string {
 export const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
-// The tick-strip motif, in miniature, as the brand mark
-export function Mark({ size = 7 }: { size?: number }) {
-  const bars = [["h-2", "bg-pass"], ["h-3.5", "bg-pass"], ["h-5", "bg-fail"], ["h-2.5", "bg-flaky"], ["h-4", "bg-pass"], ["h-2", "bg-pass"]] as const;
+// Brand mark: ink tile with two green chevrons — rewind / replay.
+export function Mark({ size = 9 }: { size?: number }) {
+  const dim = size * 4;
+  const w = dim * 0.58;
   return (
-    <span aria-hidden className="flex items-end gap-[2px] rounded-[5px] border border-edge2 bg-panel px-1.5 py-1" style={{ height: size * 4 }}>
-      {bars.map(([h, c], i) => <span key={i} className={`w-[2.5px] rounded-[1px] ${h} ${c}`} />)}
+    <span aria-hidden className="inline-flex shrink-0 items-center justify-center rounded-[28%] bg-ink" style={{ width: dim, height: dim }}>
+      <svg width={w} height={(w * 22) / 28} viewBox="0 0 28 22" fill="none" stroke="#10a05a" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 5 L6 11 L12 17" />
+        <path d="M21 5 L15 11 L21 17" />
+      </svg>
     </span>
   );
 }
 
-// Big decorative strip for the dark hero — mostly passing (green), a few fail/flaky, bars rise in.
-const HERO = "11121111113111211111121111311111211111211131111121".split("").map(Number);
-export function HeroStrip() {
+// Fade-and-rise when scrolled into view — used across the landing sections.
+export function Reveal({ children, className, delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
   return (
-    <div aria-hidden className="pointer-events-none flex h-full items-end gap-[3px]">
-      {HERO.map((v, i) => (
-        <span key={i}
-          className={`flex-1 origin-bottom rounded-[2px] ${v === 1 ? "bg-pass/55" : v === 2 ? "bg-flaky/90" : "bg-fail/90"}`}
-          style={{ height: `${v === 1 ? 24 + ((i * 29) % 46) : v === 2 ? 62 : 90}%`, animation: `rise .5s ease-out ${i * 16}ms both` }} />
-      ))}
+    <motion.div className={className} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-80px" }} transition={{ duration: 0.5, delay, ease: [0.22, 0.61, 0.36, 1] }}>
+      {children}
+    </motion.div>
+  );
+}
+
+// Ambient hero backdrop — soft blurred glows drifting behind the headline. Purely atmospheric.
+const GRAIN = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E";
+export function HeroAmbient() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-[22px]">
+      <div className="absolute right-[-10%] top-[8%] size-[34rem] rounded-full"
+        style={{ background: "radial-gradient(circle, rgba(62,207,142,.55), rgba(62,207,142,0) 66%)", filter: "blur(28px)", animation: "float 15s ease-in-out infinite" }} />
+      <div className="absolute right-[14%] top-[-12%] size-[22rem] rounded-full"
+        style={{ background: "radial-gradient(circle, rgba(240,180,41,.30), transparent 64%)", filter: "blur(44px)", animation: "float2 19s ease-in-out infinite" }} />
+      <div className="absolute bottom-[-18%] right-[22%] size-[26rem] rounded-full"
+        style={{ background: "radial-gradient(circle, rgba(255,255,255,.14), transparent 66%)", filter: "blur(52px)", animation: "float 22s ease-in-out infinite" }} />
+      <div className="absolute inset-0 opacity-[0.05] mix-blend-overlay" style={{ backgroundImage: `url("${GRAIN}")` }} />
     </div>
   );
 }
@@ -88,7 +105,7 @@ export function HeroStrip() {
 export function TopBar({ back }: { back?: { href: string; label: string } }) {
   return (
     <div className="flex items-center justify-between">
-      <a href="#/" className="flex items-center gap-2.5">
+      <a href="#/app" className="flex items-center gap-2.5">
         <Mark />
         <span className="text-lg font-bold tracking-tight">Replay</span>
       </a>

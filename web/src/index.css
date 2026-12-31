@@ -114,6 +114,10 @@
 
   @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(18,18,20,.35); } 50% { box-shadow: 0 0 0 5px rgba(18,18,20,0); } }
 
-  /* hero strip bars ticking subtly */
-  @keyframes rise { from { transform: scaleY(.55); } to { transform: scaleY(1); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: scale(1); } }
+  @keyframes breathe { 0%, 100% { opacity: .35; } 50% { opacity: .9; } }
+  @keyframes float { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-22px, -18px); } }
+  @keyframes float2 { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(26px, 16px); } }
 }

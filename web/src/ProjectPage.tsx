@@ -37,7 +37,7 @@ export function ProjectPage({ id }: { id: number }) {
 
   return (
     <div>
-      <TopBar back={{ href: "#/", label: "All sites" }} />
+      <TopBar back={{ href: "#/app", label: "All sites" }} />
       <header className="mt-8">
         <h1 className="text-[2rem] leading-tight font-bold tracking-tight break-words">{p.name}</h1>
         <a href={p.url} target="_blank" rel="noreferrer" className="mt-2 inline-flex max-w-full items-center gap-2 rounded-full border border-edge bg-raised px-3 py-1 text-sm hover:border-act/50">

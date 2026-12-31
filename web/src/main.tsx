@@ -1,7 +1,9 @@
+import { AnimatePresence, motion } from "framer-motion";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import { Home } from "./Home";
+import { Landing } from "./Landing";
 import { NewProject } from "./NewProject";
 import { ProjectPage } from "./ProjectPage";
 import { RunPage } from "./RunPage";
@@ -23,12 +25,21 @@ function App() {
   const id = Number(rawId);
 
   let content;
-  if (page === "projects" && id) content = <ProjectPage key={id} id={id} />;
-  else if (page === "runs" && id) content = <RunPage key={id} id={id} />;
-  else if (page === "new") content = <NewProject onCreated={(n) => { location.hash = `/projects/${n}`; }} />;
-  else content = <Home />;
+  if (path === "/") content = <Landing />; // full-bleed
+  else if (page === "projects" && id) content = <main className="mx-auto w-full max-w-3xl px-6 py-10 md:py-14"><ProjectPage key={id} id={id} /></main>;
+  else if (page === "runs" && id) content = <main className="mx-auto w-full max-w-3xl px-6 py-10 md:py-14"><RunPage key={id} id={id} /></main>;
+  else if (page === "new") content = <main className="mx-auto w-full max-w-3xl px-6 py-10 md:py-14"><NewProject onCreated={(n) => { location.hash = `/projects/${n}`; }} /></main>;
+  else content = <main className="mx-auto w-full max-w-3xl px-6 py-10 md:py-14"><Home /></main>;
 
-  return <main className="mx-auto w-full max-w-3xl px-6 py-10 md:py-16">{content}</main>;
+  return (
+    <AnimatePresence mode="wait">
+      <motion.div key={path}
+        initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
+        transition={{ duration: 0.22, ease: [0.22, 0.61, 0.36, 1] }}>
+        {content}
+      </motion.div>
+    </AnimatePresence>
+  );
 }
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);

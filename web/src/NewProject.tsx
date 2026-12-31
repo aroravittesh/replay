@@ -51,7 +51,7 @@ export function NewProject({ onCreated }: { onCreated: (id: number) => void }) {
 
   return (
     <div>
-      <TopBar back={{ href: "#/", label: "All sites" }} />
+      <TopBar back={{ href: "#/app", label: "All sites" }} />
       <form onSubmit={submit} className="mt-8 space-y-6 font-medium">
       <header>
         <h1 className="text-[2rem] leading-tight font-bold tracking-tight">Add a site</h1>
