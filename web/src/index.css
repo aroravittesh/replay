@@ -3,25 +3,117 @@
 
 @theme {
   --font-sans: "Schibsted Grotesk Variable", system-ui, sans-serif;
-  --color-ink: #16243f;
-  --color-soft: #5a6884;
-  --color-line: #d5dce8;
-  --color-wash: #eff3f9;
-  --color-act: #2746c7;
-  --color-pass: #8fb8ad;
-  --color-fail: #d02745;
-  --color-flaky: #d99a00;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Light "paper" — cool neutral, deliberately not cream */
+  --color-bg: #f1f1ee;
+  --color-panel: #ffffff;
+  --color-raised: #f8f8f6;
+  --color-line: #e8e8e3;
+  --color-edge: #e8e8e3;
+  --color-edge2: #d8d8d2;
+
+  /* Ink */
+  --color-ink: #121214;
+  --color-soft: #5f5f67;
+  --color-faint: #9a9aa1;
+
+  /* Near-black hero surface */
+  --color-night: #141418;
+
+  /* Primary UI colour is ink itself — monochrome, so verdict colours own all the chroma */
+  --color-act: #121214;
+  --color-act-soft: #2b2b31;
+
+  /* Verdicts — the only colours in the product */
+  --color-pass: #10a05a;
+  --color-fail: #e23b34;
+  --color-flaky: #cf8a00;
+
+  --shadow-card: 0 1px 2px rgba(18,18,20,.05), 0 1px 1px rgba(18,18,20,.04);
+  --shadow-lift: 0 18px 40px -22px rgba(18,18,20,.35), 0 2px 8px -4px rgba(18,18,20,.12);
 }
 
 @layer base {
-  body { @apply bg-white text-ink; }
-  :focus-visible { outline: 2px solid var(--color-act); outline-offset: 2px; }
+  html { color-scheme: light; }
+  body {
+    @apply bg-bg text-ink antialiased;
+    /* faint dot grid — texture without noise */
+    background-image: radial-gradient(circle, rgba(18,18,20,.045) 1px, transparent 1.4px);
+    background-size: 22px 22px;
+    background-position: -11px -11px;
+  }
+  ::selection { background: #121214; color: #fff; }
+  :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; border-radius: 3px; }
   button { cursor: pointer; }
-  button:disabled { cursor: default; opacity: 0.5; }
+  button:disabled { cursor: default; opacity: 0.45; }
+  summary { cursor: pointer; }
+  summary::-webkit-details-marker { display: none; }
+  * { scrollbar-width: thin; scrollbar-color: var(--color-edge2) transparent; }
+  a { text-underline-offset: 3px; }
 }
 
 @layer components {
-  .field { @apply mt-1 block w-full rounded border border-soft/60 bg-white px-3 py-2 font-normal; }
-  .primary { @apply rounded bg-act px-4 py-2 font-semibold text-white hover:bg-ink; }
-  .secondary { @apply rounded border border-soft/60 px-4 py-2 font-semibold hover:bg-wash; }
+  .panel { @apply rounded-[14px] border border-edge bg-panel; box-shadow: var(--shadow-card); }
+
+  /* Interactive card: lifts on hover */
+  .card {
+    @apply rounded-[14px] border border-edge bg-panel;
+    box-shadow: var(--shadow-card);
+    transition: box-shadow .18s, transform .18s, border-color .18s;
+  }
+  .card:hover { box-shadow: var(--shadow-lift); transform: translateY(-2px); @apply border-edge2; }
+
+  /* Dark hero surface */
+  .hero {
+    @apply relative overflow-hidden rounded-[22px] text-white;
+    background:
+      radial-gradient(120% 140% at 85% -10%, #26262e 0%, transparent 55%),
+      radial-gradient(90% 120% at 0% 120%, #1d1d23 0%, transparent 50%),
+      var(--color-night);
+    box-shadow: 0 30px 60px -30px rgba(18,18,20,.5);
+  }
+
+  .field {
+    @apply mt-1.5 block w-full rounded-[10px] border border-edge2 bg-raised px-3.5 py-2.5 font-normal text-ink;
+    @apply placeholder:text-faint;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  .field:focus { @apply border-ink bg-panel; box-shadow: 0 0 0 3px rgba(18,18,20,.08); outline: none; }
+  select.field { @apply appearance-none; }
+
+  .primary {
+    @apply rounded-[10px] bg-ink px-4 py-2.5 font-semibold text-white;
+    box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, var(--shadow-card);
+    transition: transform .12s, background .15s, box-shadow .15s;
+  }
+  .primary:not(:disabled):hover { background: var(--color-act-soft); box-shadow: var(--shadow-lift); }
+  .primary:not(:disabled):active { transform: translateY(1px); }
+
+  .secondary {
+    @apply rounded-[10px] border border-edge2 bg-panel px-4 py-2.5 font-semibold text-ink;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .secondary:not(:disabled):hover { @apply border-ink; box-shadow: var(--shadow-card); }
+
+  .link { @apply font-medium text-ink underline decoration-ink/25 hover:decoration-ink; }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-edge2 bg-raised px-2.5 py-0.5 text-xs font-medium text-soft;
+  }
+  /* chip variant for the dark hero */
+  .chip-dark { @apply inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-xs font-medium text-white/70; }
+
+  .dot { @apply inline-block size-2 rounded-full; }
+  .dot-pass  { background: var(--color-pass); }
+  .dot-fail  { background: var(--color-fail); }
+  .dot-flaky { background: var(--color-flaky); }
+  .dot-act   { background: var(--color-ink); }
+  .dot-idle  { background: var(--color-edge2); }
+  .dot-live  { background: var(--color-ink); animation: pulse 1.3s ease-in-out infinite; }
+
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(18,18,20,.35); } 50% { box-shadow: 0 0 0 5px rgba(18,18,20,0); } }
+
+  /* hero strip bars ticking subtly */
+  @keyframes rise { from { transform: scaleY(.55); } to { transform: scaleY(1); } }
 }

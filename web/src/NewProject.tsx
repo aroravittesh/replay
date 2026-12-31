@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api, type Step } from "./api";
-import { Problem } from "./parts";
+import { Problem, TopBar } from "./parts";
 
 export function NewProject({ onCreated }: { onCreated: (id: number) => void }) {
   const [clicks, setClicks] = useState(false);
@@ -42,68 +42,77 @@ export function NewProject({ onCreated }: { onCreated: (id: number) => void }) {
     }
   }
 
+  const toggle = (checked: boolean, set: (v: boolean) => void, title: string, sub: string) => (
+    <label className={`flex gap-3 rounded-[12px] border p-4 transition-colors ${checked ? "border-act/50 bg-raised" : "border-edge bg-raised/40 hover:border-edge2"}`}>
+      <input type="checkbox" checked={checked} onChange={(e) => set(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-act" />
+      <span>{title}<span className="mt-0.5 block text-sm font-normal text-soft">{sub}</span></span>
+    </label>
+  );
+
   return (
-    <form onSubmit={submit} className="max-w-xl space-y-6 font-medium">
-      <h1 className="text-3xl font-bold">Add a site</h1>
-      <label className="block">Address
-        <input name="url" type="url" required placeholder="https://" className="field" />
-      </label>
-      <label className="block">Name (optional)
-        <input name="name" maxLength={100} className="field" />
-      </label>
+    <div>
+      <TopBar back={{ href: "#/", label: "All sites" }} />
+      <form onSubmit={submit} className="mt-8 space-y-6 font-medium">
+      <header>
+        <h1 className="text-[2rem] leading-tight font-bold tracking-tight">Add a site</h1>
+        <p className="mt-1 font-normal text-soft">Point Replay at an app you own or have permission to test.</p>
+      </header>
 
-      <label className="flex gap-3">
-        <input type="checkbox" checked={clicks} onChange={(e) => setClicks(e.target.checked)} className="mt-1 size-4 shrink-0" />
-        <span>Let Replay click buttons and send forms
-          <span className="block font-normal text-soft">
-            It finds far more bugs this way, but it creates real data. Only use it on a test site, or your own app with a test database.
-          </span>
-        </span>
-      </label>
-      {clicks && (
-        <label className="block">Risky buttons it may also click (optional)
-          <input name="allow" placeholder="Finish, Remove" className="field" />
-          <span className="font-normal text-soft">Replay avoids words like delete, pay and finish unless you list the button here.</span>
+      <div className="panel space-y-5 p-6">
+        <label className="block text-sm">Address
+          <input name="url" type="url" required placeholder="https://" className="field" />
         </label>
-      )}
-      {clicks && (
-        <label className="block">Reset command is saved as (optional)
-          <input name="reset" pattern="REPLAY_RESET_[A-Z0-9_]+" placeholder="REPLAY_RESET_MYAPP" className="field" />
-          <span className="font-normal text-soft">
-            If the app saves data, put a command in your .env file that restores its test database, and give its name here. Replay runs it before every test.
-          </span>
+        <label className="block text-sm">Name <span className="text-faint">(optional)</span>
+          <input name="name" maxLength={100} className="field" />
         </label>
+      </div>
+
+      {toggle(clicks, setClicks, "Let Replay click buttons and send forms",
+        "It finds far more bugs this way, but it creates real data. Only use it on a test site, or your own app with a test database.")}
+
+      {clicks && (
+        <div className="panel space-y-5 border-l-2 border-l-act/60 p-6">
+          <label className="block text-sm">Risky buttons it may also click <span className="text-faint">(optional)</span>
+            <input name="allow" placeholder="Finish, Remove" className="field" />
+            <span className="mt-1.5 block font-normal text-soft">Replay avoids words like delete, pay and finish unless you list the button here.</span>
+          </label>
+          <label className="block text-sm">Reset command is saved as <span className="text-faint">(optional)</span>
+            <input name="reset" pattern="REPLAY_RESET_[A-Z0-9_]+" placeholder="REPLAY_RESET_MYAPP" className="field font-mono" />
+            <span className="mt-1.5 block font-normal text-soft">
+              If the app saves data, put a command in your .env file that restores its test database, and give its name here. Replay runs it before every test.
+            </span>
+          </label>
+        </div>
       )}
 
-      <label className="flex gap-3">
-        <input type="checkbox" checked={hasLogin} onChange={(e) => setHasLogin(e.target.checked)} className="mt-1 size-4 shrink-0" />
-        <span>The site needs a login</span>
-      </label>
+      {toggle(hasLogin, setHasLogin, "The site needs a login", "Replay signs in before exploring, using credentials from your .env file.")}
+
       {hasLogin && (
-        <fieldset className="grid gap-4 border-l-4 border-line pl-5 sm:grid-cols-2">
+        <fieldset className="panel grid gap-4 border-l-2 border-l-act/60 p-6 sm:grid-cols-2">
           <legend className="sr-only">Login details</legend>
-          <label>Login page<input name="loginPath" required defaultValue="/login" className="field" /></label>
-          <label>Page after login<input name="afterLogin" required placeholder="/home" className="field" /></label>
-          <label className="sm:col-span-2">The boxes are named by
+          <label className="text-sm">Login page<input name="loginPath" required defaultValue="/login" className="field font-mono" /></label>
+          <label className="text-sm">Page after login<input name="afterLogin" required placeholder="/home" className="field font-mono" /></label>
+          <label className="text-sm sm:col-span-2">The boxes are named by
             <select name="boxKind" className="field">
               <option value="label">a label next to the box</option>
               <option value="placeholder">grey text inside the box</option>
               <option value="name">the name attribute in the HTML</option>
             </select>
           </label>
-          <label>Username box<input name="userBox" required defaultValue="Email" className="field" /></label>
-          <label>Password box<input name="passBox" required defaultValue="Password" className="field" /></label>
-          <label className="sm:col-span-2">Login button<input name="loginButton" required defaultValue="Log in" className="field" /></label>
-          <p className="font-normal text-soft sm:col-span-2">
+          <label className="text-sm">Username box<input name="userBox" required defaultValue="Email" className="field" /></label>
+          <label className="text-sm">Password box<input name="passBox" required defaultValue="Password" className="field" /></label>
+          <label className="text-sm sm:col-span-2">Login button<input name="loginButton" required defaultValue="Log in" className="field" /></label>
+          <p className="rounded-[10px] border border-edge bg-raised/50 p-3 text-sm font-normal text-soft sm:col-span-2">
             Don't enter the real username or password here. Put them in your .env file, then give their names:
           </p>
-          <label>Username is saved as<input name="userVar" required pattern="[A-Z][A-Z0-9_]*" defaultValue="TEST_USERNAME" className="field" /></label>
-          <label>Password is saved as<input name="passVar" required pattern="[A-Z][A-Z0-9_]*" defaultValue="TEST_PASSWORD" className="field" /></label>
+          <label className="text-sm">Username is saved as<input name="userVar" required pattern="[A-Z][A-Z0-9_]*" defaultValue="TEST_USERNAME" className="field font-mono" /></label>
+          <label className="text-sm">Password is saved as<input name="passVar" required pattern="[A-Z][A-Z0-9_]*" defaultValue="TEST_PASSWORD" className="field font-mono" /></label>
         </fieldset>
       )}
 
       {error && <Problem>{error}</Problem>}
-      <button className="primary" disabled={busy}>Add site</button>
-    </form>
+      <button className="primary" disabled={busy}>{busy ? "Adding…" : "Add site"}</button>
+      </form>
+    </div>
   );
 }
