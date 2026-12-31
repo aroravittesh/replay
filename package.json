@@ -4,7 +4,9 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "vite build && tsx --env-file=.env server/start.ts"
+    "start": "vite build && tsx --env-file=.env server/start.ts",
+    "learn": "tsx cli.ts learn",
+    "check": "tsx cli.ts check"
   },
   "keywords": [],
   "author": "",

@@ -15,5 +15,24 @@ services:
       test: ["CMD-SHELL", "pg_isready -U replay"]
       interval: 2s
       retries: 20
+
+  # The full app (API + worker + dashboard). Start everything with:
+  #   OPENAI_API_KEY=sk-... docker compose --profile app up --build
+  # Then open http://localhost:4000 . Target apps on your host are reachable as http://host.docker.internal:<port>.
+  replay:
+    profiles: ["app"]
+    build: .
+    environment:
+      DATABASE_URL: postgres://replay:replay@db:5432/replay
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY in your shell}
+      REPLAY_PORT: 4000
+    ports:
+      - "127.0.0.1:4000:4000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   db-data:

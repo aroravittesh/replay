@@ -8,14 +8,28 @@ export const Target = z.union([
   z.object({ label: z.string() }),
   z.object({ placeholder: z.string() }),
   z.object({ css: z.string() }),
+  z.object({ nth: z.number().int().nonnegative() }),   // the nth fillable text field, when it has no name/label/placeholder
 ]);
 
-export const Step = z.union([
+const basicSteps = [
   z.object({ action: z.literal("goto"), path: z.string() }),
   z.object({ action: z.literal("fill"), target: Target, value: z.string() }),
   z.object({ action: z.literal("click"), target: Target }),
   z.object({ action: z.literal("expectText"), text: z.string() }),
   z.object({ action: z.literal("expectUrl"), contains: z.string() }),
+  z.object({ action: z.literal("reload") }),
+  z.object({ action: z.literal("select"), target: Target, value: z.string() }),
+] as const;
+
+// The steps the AI may write
+export const AiStep = z.union(basicSteps);
+export const AiTest = z.object({ name: z.string(), steps: z.array(AiStep).min(1) });
+export type AiTest = z.infer<typeof AiTest>;
+
+export const Step = z.union([
+  ...basicSteps,
+  // A live number: the exact value is unknown, but it must stay in its normal range
+  z.object({ action: z.literal("expectNumber"), label: z.string(), nth: z.number(), min: z.number(), max: z.number() }),
 ]);
 
 export const Test = z.object({ name: z.string(), steps: z.array(Step).min(1) });
@@ -26,6 +40,9 @@ export type Test = z.infer<typeof Test>;
 export type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
 
 export const TIMEOUT = 5000;
+
+// Text fields a test can fill: no buttons, checkboxes, radios, hidden, disabled or read-only ones
+export const FILLABLE = "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=checkbox]):not([type=radio]):enabled:read-write, textarea:enabled:read-write";
 
 // Things neither the explorer nor the AI may click
 export const RISKY =
@@ -52,6 +69,7 @@ export function find(page: Page, t: Target): Locator {
   if ("role" in t) return page.getByRole(t.role, { name: t.name, exact: true });
   if ("label" in t) return page.getByLabel(t.label, { exact: true });
   if ("placeholder" in t) return page.getByPlaceholder(t.placeholder, { exact: true });
+  if ("nth" in t) return page.locator(FILLABLE).filter({ visible: true }).nth(t.nth);
   return page.locator(t.css);
 }
 
@@ -65,7 +83,7 @@ async function findOne(page: Page, t: Target): Promise<Locator> {
   return target;
 }
 
-const nameOf = (t: Target) => ("role" in t ? `${t.role} ${t.name}` : Object.values(t)[0]);
+const nameOf = (t: Target) => ("role" in t ? `${t.role} ${t.name}` : "nth" in t ? `field #${t.nth + 1}` : String(Object.values(t)[0]));
 
 // Human-readable steps, so a failure doubles as reproduction steps
 export function describe(step: Step): string {
@@ -74,7 +92,10 @@ export function describe(step: Step): string {
     case "fill": return `Fill ${nameOf(step.target)} with "${step.value}"`;
     case "click": return `Click ${nameOf(step.target)}`;
     case "expectText": return `Expect to see "${step.text}"`;
+    case "expectNumber": return `Expect "${step.label}" to be between ${step.min} and ${step.max}`;
     case "expectUrl": return `Expect URL to contain "${step.contains}"`;
+    case "reload": return "Reload the page";
+    case "select": return `Choose "${step.value}" in ${nameOf(step.target)}`;
   }
 }
 
@@ -90,6 +111,24 @@ function resolve(value: string, vars: Vars): string {
   const secret = vars[value.slice(1)];
   if (!secret) throw new Error(`${value.slice(1)} is missing. Add it to .env and run with --env-file=.env`);
   return secret;
+}
+
+// Numbers on the page with the words that describe them: either on the same line
+// ("Live shift: +3.25%") or on the line before ("Value", then "$22197.77")
+export async function readNumbers(page: Page): Promise<{ label: string; nth: number; value: number }[]> {
+  const lines = (await page.locator("body").innerText()).split(/[\n\t]/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const seen = new Map<string, number>();
+  const numbers: { label: string; nth: number; value: number }[] = [];
+  for (const [i, line] of lines.entries()) {
+    const match = /^(.*?)([-+]?[$€£₹]?[-+]?\d[\d,]*(?:\.\d+)?) ?%?$/.exec(line);
+    if (!match) continue;
+    const label = /[a-z]/i.test(match[1]) ? match[1].trim() : match[1] ? "" : lines[i - 1] ?? "";
+    if (!/[a-z]/i.test(label) || /\d/.test(label) || label.length > 60) continue;
+    const nth = seen.get(label) ?? 0;
+    seen.set(label, nth + 1);
+    numbers.push({ label, nth, value: Number(match[2].replace(/[$€£₹,+]/g, "")) });
+  }
+  return numbers;
 }
 
 export async function runStep(page: Page, step: Step, baseUrl: string, vars: Vars = process.env): Promise<void> {
@@ -115,9 +154,32 @@ export async function runStep(page: Page, step: Step, baseUrl: string, vars: Var
     case "click":
       await (await findOne(page, step.target)).click();
       return;
+    case "reload":
+      await page.reload({ waitUntil: "domcontentloaded" });
+      return;
+    case "select": {
+      const box = await findOne(page, step.target);
+      await box.selectOption({ label: step.value }).catch(() => box.selectOption(step.value));
+      return;
+    }
     case "expectText":
       await page.getByText(step.text).filter({ visible: true }).first().waitFor({ state: "visible" });
       return;
+    case "expectNumber": {
+      // Watch a live number across the whole window and fail if it EVER leaves its normal band,
+      // instead of passing the moment it happens to land in range (which let big swings through)
+      let seen = false;
+      for (const end = Date.now() + TIMEOUT; Date.now() < end; await page.waitForTimeout(250)) {
+        const shown = (await readNumbers(page)).find((n) => n.label === step.label && n.nth === step.nth)?.value;
+        if (shown === undefined) continue;
+        seen = true;
+        if (shown < step.min || shown > step.max) {
+          throw new Error(`"${step.label}" shows ${shown}, but it should stay between ${step.min} and ${step.max}`);
+        }
+      }
+      if (!seen) throw new Error(`"${step.label}" doesn't show a number any more`);
+      return;
+    }
     case "expectUrl":
       await page.waitForURL((u) => u.href.includes(step.contains), { timeout: TIMEOUT, waitUntil: "commit" });
       return;

@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import type { Exploration, PageInfo } from "./explore.ts";
-import { hasGeneratedId, isRisky, stablePart, Test, type Step } from "./steps.ts";
+import { hasGeneratedId, isRisky, stablePart, AiTest, Test, type Step } from "./steps.ts";
 
 export type GeneratedTest = Test & { needsReview: boolean; source: "ai" | "observed" };
 
@@ -54,7 +54,7 @@ ${fixedIds ? "" : "- Never goto a path containing a long generated id. Open such
   // ---- Check each test against what the explorer really saw ----
   type Check = { ok: true; needsReview: boolean; steps: Step[] } | { ok: false; reason: string };
 
-  function check(test: Test): Check {
+  function check(test: AiTest): Check {
     const no = (reason: string): Check => ({ ok: false, reason });
     if (test.steps[0]?.action !== "goto") return no("does not start with goto");
     if (!test.steps.at(-1)!.action.startsWith("expect")) return no("does not end with a check");
@@ -93,10 +93,11 @@ ${fixedIds ? "" : "- Never goto a path containing a long generated id. Open such
         if (!page) return no("can't confirm which form this is");
         const inPopup = popup?.fills.some((x) => JSON.stringify(x.target) === JSON.stringify(t));
         const matches = typeable(page).filter((f) =>
-          "label" in t ? f.label === t.label : "placeholder" in t ? f.placeholder === t.placeholder : f.css === t.css);
+          "label" in t ? f.label === t.label : "placeholder" in t ? f.placeholder === t.placeholder
+            : "nth" in t ? f.nth === t.nth : f.css === t.css);
         if (!inPopup && matches.length !== 1) return no(`no single field called ${Object.values(t)[0]}`);
         filled.set(JSON.stringify(t), step.value);
-      } else {
+      } else if (step.action === "click") {
         if (!page) return no(`can't confirm ${Object.values(step.target).join(" ")} exists`);
         const wanted = JSON.stringify(step.target);
 
@@ -177,6 +178,13 @@ ${fixedIds ? "" : "- Never goto a path containing a long generated id. Open such
       // The page opens, its heading is there, and its numbers are still right
       const heading = page.headings.find((h) => page.stable.includes(h));
       const numbers = page.stable.filter((t) => /\d/.test(t) && t.length >= 3 && t !== heading).slice(0, 8);
+      for (const n of page.live) {
+        tests.push({
+          name: `"${n.label}"${n.nth ? ` (number ${n.nth + 1})` : ""} stays normal on ${pathOf(page.url)}`,
+          needsReview: false, source: "observed",
+          steps: [{ action: "goto", path: pathOf(page.url) }, { action: "expectNumber", ...n }],
+        });
+      }
       const texts = [...(heading ? [heading] : []), ...numbers];
       if (texts.length > 0) {
         tests.push({
@@ -192,12 +200,25 @@ ${fixedIds ? "" : "- Never goto a path containing a long generated id. Open such
       for (const f of page.forms) {
         const fills: Step[] = [
         ...(f.opener ? [{ action: "click" as const, target: f.opener }] : []),
-        ...f.fills.map((x): Step => ({ action: "fill", ...x })),
+        ...f.fills.map((x): Step => x.select
+          ? { action: "select", target: x.target, value: x.value }
+          : { action: "fill", target: x.target, value: x.value }),
       ];
         add(page, `Send the ${f.opener ? `"${"name" in f.opener ? f.opener.name : "pop-up"}" ` : ""}form on ${pathOf(page.url)}`, [...fills, { action: "click", target: f.submit }], f);
 
         // With known test data, the numbers it produces should be the same every time too.
         // A separate test, because live prices would make it fail and drop out of the baseline
+        // Saved but nothing changed on screen, yet the value is there after a reload:
+        // test that reloading shows it, so saving the wrong value gets caught
+        if (!f.opens && f.reveals.length === 0 && f.reloadReveals.length > 0) {
+          const proof = f.reloadReveals.find((t) => /[a-z]{2}/i.test(t) && !page.text.some((x) => x.includes(t)));
+          if (proof) tests.push({
+            name: `Saved value shows after a reload on ${pathOf(page.url)}`, needsReview: false, source: "observed",
+            steps: [{ action: "goto", path: pathOf(page.url) }, ...fills, { action: "click", target: f.submit },
+              { action: "reload" }, { action: "expectText", text: proof }],
+          });
+        }
+
         const numbers = f.reveals.filter((t) => /\d/.test(t) && t.length >= 3 && t.length <= 40).slice(0, 5);
         if (fixedIds && !f.opens && numbers.length > 0) {
           tests.push({
@@ -221,7 +242,7 @@ ${fixedIds ? "" : "- Never goto a path containing a long generated id. Open such
     model,
     instructions,
     input: JSON.stringify(summary),
-    text: { format: zodTextFormat(z.object({ tests: z.array(Test) }), "test_suite") },
+    text: { format: zodTextFormat(z.object({ tests: z.array(AiTest) }), "test_suite") },
   });
 
   if (!response.output_parsed) throw new Error("The model returned no tests. Try running it again.");

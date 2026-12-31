@@ -1,8 +1,8 @@
 import { chromium, type Browser, type Page } from "playwright";
 import { mkdir } from "node:fs/promises";
-import { find, hasGeneratedId, isRisky, login, newSession, resetter, RISKY, type StorageState, type Step, type Target, type Vars } from "./steps.ts";
+import { FILLABLE, find, hasGeneratedId, isRisky, login, newSession, readNumbers, resetter, RISKY, type StorageState, type Step, type Target, type Vars } from "./steps.ts";
 
-type Field = { tag: string; type: string; name: string; label: string; placeholder: string; css: string | null };
+type Field = { tag: string; type: string; name: string; label: string; placeholder: string; css: string | null; nth: number | null; options: string[] };
 
 type Clickable = {
   target: Target;
@@ -17,10 +17,11 @@ type Clickable = {
 // What happened when we filled in a form with sample data and sent it
 export type Form = {
   opener: Target | null;      // the button that brings up the form, if it is a pop-up
-  fills: { target: Target; value: string }[];
+  fills: { target: Target; value: string; select?: boolean }[];
   submit: Target;
   opens: string | null;
   reveals: string[];
+  reloadReveals: string[];    // values that only showed up after reloading the page
 };
 
 export type PageInfo = {
@@ -38,6 +39,7 @@ export type PageInfo = {
   headings: string[];
   text: string[];
   stable: string[];       // text that is the same on every visit, so a test can rely on it
+  live: LiveNumber[];     // numbers that keep changing, with their normal range
   error: string | null;
 };
 
@@ -154,9 +156,14 @@ async function findClickable(page: Page, origin: string, fixedIds: boolean): Pro
 async function readFields(page: Page): Promise<Field[]> {
   return page
     .locator("input:not([type=hidden]):not([type=submit]):not([type=button]), select, textarea")
-    .evaluateAll((els) =>
-      els.filter((el) => el.checkVisibility() && !(el as HTMLInputElement).disabled && !(el as HTMLInputElement).readOnly).map((el) => {
+    .evaluateAll((els) => {
+      let nth = -1;   // position among fillable text fields, matching the FILLABLE selector
+      return els.filter((el) => el.checkVisibility() && !(el as HTMLInputElement).disabled && !(el as HTMLInputElement).readOnly).map((el) => {
         const f = el as HTMLInputElement;
+        // same set as the FILLABLE selector: text-like inputs and textareas only
+        const isFill = f.tagName === "TEXTAREA"
+          || (f.tagName === "INPUT" && !["checkbox", "radio", "range", "color"].includes(f.type));
+        if (isFill) nth++;
         return {
           tag: f.tagName.toLowerCase(),
           type: f.type,
@@ -164,9 +171,13 @@ async function readFields(page: Page): Promise<Field[]> {
           label: (f.labels?.[0]?.textContent || f.getAttribute("aria-label") || "").trim(),
           placeholder: f.placeholder ?? "",
           css: f.name ? `${f.tagName.toLowerCase()}[name=${JSON.stringify(f.name)}]` : null,
+          nth: isFill ? nth : null,
+          options: el.tagName === "SELECT"
+            ? [...(el as HTMLSelectElement).options].map((o) => (o.textContent || "").trim()).filter(Boolean)
+            : [],
         };
-      })
-    );
+      });
+    });
 }
 
 // Harmless sample data for a field, guessed from its type and name
@@ -193,9 +204,16 @@ async function planFills(page: Page, fields: Field[]): Promise<Form["fills"] | n
   }
   const fills: Form["fills"] = [];
   for (const f of fields) {
-    if (f.tag === "select" || ["checkbox", "radio", "range", "color"].includes(f.type)) continue;
+    if (["checkbox", "radio", "range", "color"].includes(f.type)) continue;
+    if (f.tag === "select") {
+      // Pick the first real option (skip "Select...", "Choose...", "--")
+      const choice = f.options.find((o) => !/^(select|choose|pick|--|please)/i.test(o));
+      const target: Target | null = f.css ? { css: f.css } : null;
+      if (choice && target && (await find(page, target).count()) === 1) fills.push({ target, value: choice, select: true });
+      continue;   // a select we can't target cleanly is skipped, not a reason to abort the form
+    }
     const target: Target | null = f.label ? { label: f.label } : f.placeholder ? { placeholder: f.placeholder }
-      : f.css ? { css: f.css } : null;
+      : f.css ? { css: f.css } : f.nth != null ? { nth: f.nth } : null;
     if (!target || (await find(page, target).count()) !== 1) return null;
     fills.push({ target, value: sampleFor(f) });
   }
@@ -218,6 +236,40 @@ async function observe(page: Page, target: Target): Promise<Effect> {
 }
 
 const DATE = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d|\d[/-]\d{1,2}[/-]\d|\d{1,2}:\d\d|\bago\b/i;
+
+export type LiveNumber = { label: string; nth: number; min: number; max: number };
+
+// Watch numbers that change by themselves, like prices, to learn what's normal for them
+async function watchNumbers(page: Page): Promise<LiveNumber[]> {
+  const history = new Map<string, { label: string; nth: number; values: number[] }>();
+  const look = async () => {
+    for (const { label, nth, value } of await readNumbers(page)) {
+      const key = JSON.stringify([label, nth]);
+      if (!history.has(key)) history.set(key, { label, nth, values: [] });
+      history.get(key)!.values.push(value);
+    }
+  };
+  await look();
+  await page.waitForTimeout(3000);
+  await look();
+  const changing = () => [...history.values()].filter((h) => new Set(h.values).size > 1);
+  if (changing().length === 0) return [];   // nothing live here, so don't spend more time
+
+  const looks = 12;
+  for (let i = 2; i < looks; i++) {
+    await page.waitForTimeout(1300);
+    await look();
+  }
+  return changing().flatMap(({ label, nth, values }) => {
+    if (values.length < looks || DATE.test(label)) return [];
+    // Something that only goes up or down is a clock or counter, and has no normal range
+    const steps = values.slice(1).map((v, i) => v - values[i]);
+    if (steps.every((d) => d >= 0) || steps.every((d) => d <= 0)) return [];
+    // We haven't seen the extremes, so allow as much again on both sides
+    const low = Math.min(...values), high = Math.max(...values), room = high - low;
+    return [{ label, nth, min: Number((low - room).toFixed(2)), max: Number((high + room).toFixed(2)) }];
+  });
+}
 
 type NewSession = () => Promise<Page>;
 
@@ -258,16 +310,36 @@ async function tryForm(
       const knownButtons = new Set((await findClickable(page, origin, true)).map((c) => JSON.stringify(c.target)));
       await observe(page, opener);
       fields = (await readFields(page)).filter((f) => !known.has(JSON.stringify(f)));
-      submit = (await findClickable(page, origin, true)).find((c) =>
-        c.submit && !knownButtons.has(JSON.stringify(c.target)) && !isRisky(c.name, options.allow) && !NOT_SUBMIT.test(c.name))?.target ?? null;
+      // Buttons that appeared with the pop-up: prefer a real submit, else a save/confirm-type one.
+      // (Modals often put the confirm button in its own container, away from the input.)
+      const fresh = (await findClickable(page, origin, true)).filter((c) =>
+        !knownButtons.has(JSON.stringify(c.target)) && !isRisky(c.name, options.allow) && !NOT_SUBMIT.test(c.name));
+      submit = (fresh.find((c) => c.submit)
+        ?? fresh.find((c) => /\b(save|update|confirm|create|add|apply|done|rename|submit|send|ok)\b/i.test(c.name)))?.target ?? null;
     }
     const fills = submit ? await planFills(page, fields) : null;
     if (!submit || !fills) return null;
-    for (const f of fills) await find(page, f.target).fill(f.value, { timeout: 3000 });
+    for (const f of fills) {
+      if (f.select) await find(page, f.target).selectOption({ label: f.value }).catch(() => find(page, f.target).selectOption(f.value));
+      else await find(page, f.target).fill(f.value, { timeout: 3000 });
+    }
     let saved = false;
     page.on("response", (res) => { if (["POST", "PUT", "PATCH"].includes(res.request().method()) && res.ok()) saved = true; });
+    const beforeText = new Set(await visibleText(page));
     const effect = await observe(page, submit);
-    return { opener, fills, submit, ...effect, saved };
+
+    // Saved something but the screen didn't change? Reload and see if the value is there now.
+    // That turns "saves but doesn't refresh" into a real check that also catches saving the wrong value.
+    let reloadReveals: string[] = [];
+    if (saved && !effect.opens && effect.reveals.length === 0) {
+      await open(page, url);
+      const typed = fills.map((x) => x.value);
+      // Wait for a typed value to render after the reload (SPAs refetch and repaint a beat later)
+      const proof = typed.find((v) => /[a-z]{2}/i.test(v));
+      if (proof) await page.getByText(proof).first().waitFor({ state: "visible", timeout: 2500 }).catch(() => {});
+      reloadReveals = (await visibleText(page)).filter((t) => !beforeText.has(t) && typed.some((v) => t.includes(v))).slice(0, 5);
+    }
+    return { opener, fills, submit, ...effect, saved, reloadReveals };
   } catch {
     return null;
   } finally {
@@ -314,7 +386,7 @@ export async function explore(startUrl: string, options: ExploreOptions) {
 
       const info: PageInfo = {
         url, pattern: patternOf(url), title: "", depth, parent, status: null, screenshot: null,
-        links: [], fields: [], clickable: [], forms: [], headings: [], text: [], stable: [], error: null,
+        links: [], fields: [], clickable: [], forms: [], headings: [], text: [], stable: [], live: [], error: null,
       };
       const firstOfItsKind = !pages.some((p) => p.pattern === info.pattern);
       pages.push(info);
@@ -350,6 +422,8 @@ export async function explore(startUrl: string, options: ExploreOptions) {
           const second = new Set(await visibleText(again));
           info.stable = info.text.filter((t) =>
             second.has(t) && t.length <= 80 && (fixedIds ? !DATE.test(t) : !/\d/.test(t)));
+          if (fixedIds) info.live = await watchNumbers(again);
+          for (const n of info.live) log(`      live number: ${n.label} stays between ${n.min} and ${n.max}`);
         } finally {
           await again.context().close();
         }
