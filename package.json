@@ -8,7 +8,8 @@
     "learn": "tsx cli.ts learn",
     "check": "tsx cli.ts check",
     "server": "tsx --env-file=.env server/start.ts",
-    "dev": "vite"
+    "dev": "vite",
+    "desktop": "electron electron/main.cjs"
   },
   "keywords": [],
   "author": "",
@@ -33,6 +34,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",

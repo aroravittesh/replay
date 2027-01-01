@@ -25,4 +25,6 @@ await new Promise<void>((resolve) => {
   });
 });
 console.log(`Replay is running at http://localhost:${port}  (Ctrl+C to stop)`);
-await startWorker();
+
+// The lightweight "cloud" (accounts + AI proxy) runs with REPLAY_NO_WORKER=1 — no browser needed.
+if (!process.env.REPLAY_NO_WORKER) await startWorker();

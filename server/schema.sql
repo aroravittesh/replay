@@ -16,6 +16,14 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Monthly AI usage per user, so a shared key behind the proxy can't run away
+CREATE TABLE IF NOT EXISTS ai_usage (
+  user_id INT  NOT NULL REFERENCES users ON DELETE CASCADE,
+  month   TEXT NOT NULL,
+  calls   INT  NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, month)
+);
+
 CREATE TABLE IF NOT EXISTS projects (
   id         INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   owner_id   INT NOT NULL REFERENCES users ON DELETE CASCADE,

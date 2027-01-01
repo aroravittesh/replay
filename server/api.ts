@@ -7,6 +7,7 @@ import type { Result } from "../engine/run.ts";
 import { ResetName, Step } from "../engine/steps.ts";
 import { authRoutes, requireAuth, uid } from "./auth.ts";
 import { query } from "./db.ts";
+import { aiProxy } from "./proxy.ts";
 
 export const app = express();
 app.disable("x-powered-by");
@@ -14,13 +15,33 @@ app.set("trust proxy", 1); // behind Railway/Vercel's proxy, so req.protocol is 
 
 app.use(express.json({ limit: "200kb" }));
 
-// Accounts. signup / login / logout / me are open; /api/health is open (for uptime pings);
-// every other /api route needs a valid session (requireAuth sets req.userId).
-app.use(authRoutes);
-app.use("/api", (req, res, next) => {
-  if (req.path === "/health") return next();
-  requireAuth(req, res, next);
-});
+// AI proxy (Bearer-token auth, own rate limit) — lets desktop apps borrow the server's OpenAI key.
+app.use("/ai/v1", aiProxy);
+
+if (process.env.REPLAY_DESKTOP) {
+  // Desktop app: runs on one person's machine, so there's one local user and no login.
+  let localUser: number | undefined;
+  app.get("/api/me", (_req, res) => res.json({ email: "local" }));
+  app.use("/api", async (req, res, next) => {
+    if (req.path === "/health") return next();
+    try {
+      if (!localUser) {
+        const [found] = await query<{ id: number }>("SELECT id FROM users WHERE email = 'local@replay'");
+        localUser = found?.id ?? (await query<{ id: number }>("INSERT INTO users (email) VALUES ('local@replay') RETURNING id"))[0].id;
+      }
+      (req as Request & { userId: number }).userId = localUser;
+      next();
+    } catch (err) { next(err); }
+  });
+} else {
+  // Hosted: signup / login / logout / me are open; /api/health is open (for uptime pings);
+  // every other /api route needs a valid session (requireAuth sets req.userId).
+  app.use(authRoutes);
+  app.use("/api", (req, res, next) => {
+    if (req.path === "/health") return next();
+    requireAuth(req, res, next);
+  });
+}
 
 class NotFound extends Error {}
 
