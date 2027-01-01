@@ -2,12 +2,14 @@ import { AnimatePresence, motion } from "framer-motion";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
+import { loadMe } from "./api";
 import { Auth } from "./Auth";
 import { Home } from "./Home";
 import { Landing } from "./Landing";
 import { NewProject } from "./NewProject";
 import { ProjectPage } from "./ProjectPage";
 import { RunPage } from "./RunPage";
+import { Settings } from "./Settings";
 
 function usePath() {
   const read = () => location.hash.slice(1) || "/";
@@ -28,15 +30,17 @@ function App() {
   const [, page, rawId] = path.split("/");
   const id = Number(rawId);
 
-  // Am I signed in? Checked once; the login screen flips this on success.
+  // Am I signed in? Checked once; the login screen flips this on success. loadMe also records
+  // whether we're in the desktop app (where there's no login and a Settings screen is shown).
   const [authed, setAuthed] = useState<boolean | null>(null);
-  useEffect(() => { fetch("/api/me").then((r) => setAuthed(r.ok)).catch(() => setAuthed(false)); }, []);
+  useEffect(() => { loadMe().then((m) => setAuthed(m.authed)).catch(() => setAuthed(false)); }, []);
 
   let content;
   let key = path;
   if (path === "/") content = <Landing />; // landing is public + full-bleed
   else if (authed === null) { content = <Shell><div className="h-40" /></Shell>; key = "loading"; }
   else if (!authed) { content = <Shell><Auth onDone={() => setAuthed(true)} /></Shell>; key = "auth"; }
+  else if (page === "settings") content = <Shell><Settings /></Shell>;
   else if (page === "projects" && id) content = <Shell><ProjectPage key={id} id={id} /></Shell>;
   else if (page === "runs" && id) content = <Shell><RunPage key={id} id={id} /></Shell>;
   else if (page === "new") content = <Shell><NewProject onCreated={(n) => { location.hash = `/projects/${n}`; }} /></Shell>;

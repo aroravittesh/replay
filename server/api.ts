@@ -7,7 +7,8 @@ import type { Result } from "../engine/run.ts";
 import { ResetName, Step } from "../engine/steps.ts";
 import { authRoutes, requireAuth, uid } from "./auth.ts";
 import { query } from "./db.ts";
-import { aiProxy } from "./proxy.ts";
+import { aiProxy, aiUsage } from "./proxy.ts";
+import { settingsRoutes } from "./settings.ts";
 
 export const app = express();
 app.disable("x-powered-by");
@@ -17,11 +18,15 @@ app.use(express.json({ limit: "200kb" }));
 
 // AI proxy (Bearer-token auth, own rate limit) — lets desktop apps borrow the server's OpenAI key.
 app.use("/ai/v1", aiProxy);
+// Monthly AI usage for the signed-in token — the desktop Settings screen reads this (Bearer auth,
+// so it's open here rather than behind the cookie guard below).
+app.get("/api/usage", aiUsage);
 
 if (process.env.REPLAY_DESKTOP) {
   // Desktop app: runs on one person's machine, so there's one local user and no login.
   let localUser: number | undefined;
-  app.get("/api/me", (_req, res) => res.json({ email: "local" }));
+  app.get("/api/me", (_req, res) => res.json({ email: "local", desktop: true }));
+  app.use(settingsRoutes); // local AI settings (cloud sign-in / own key), desktop only
   app.use("/api", async (req, res, next) => {
     if (req.path === "/health") return next();
     try {

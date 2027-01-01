@@ -1,7 +1,7 @@
-import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import { readFile } from "node:fs/promises";
+import { aiClient } from "./ai.ts";
 import { looksWrong, type Result, type RunOutput } from "./run.ts";
 
 // ---- The AI explains and groups. It never decides what passed or failed ----
@@ -39,7 +39,7 @@ export async function analyse({ results }: RunOutput, log: (line: string) => voi
   const model = process.env.OPENAI_MODEL ?? "gpt-6.1-terra";
   log(`Asking ${model} to analyse ${failed.length} failures...`);
 
-  const response = await new OpenAI().responses.parse({
+  const response = await (await aiClient()).responses.parse({
     model,
     instructions: instructionsFor(looksWrong(results)),
     input: JSON.stringify(failed.map((r, i) => ({

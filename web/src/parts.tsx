@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import type { ReactNode } from "react";
-import type { RunStatus, Status } from "./api";
+import { isDesktop, type RunStatus, type Status } from "./api";
 
 const BAR: Record<Status, string> = { passed: "bg-pass", failed: "bg-fail", flaky: "bg-flaky" };
 const HEIGHT: Record<Status, string> = { passed: "h-1/3", failed: "h-full", flaky: "h-2/3" };
@@ -115,7 +115,9 @@ export function TopBar({ back }: { back?: { href: string; label: string } }) {
       </a>
       <div className="flex items-center gap-5">
         {back && <a href={back.href} className="inline-flex items-center gap-1 text-sm link">‹ {back.label}</a>}
-        <button type="button" onClick={logout} className="text-sm font-medium text-soft hover:text-ink">Log out</button>
+        {isDesktop()
+          ? <a href="#/settings" className="text-sm font-medium text-soft hover:text-ink">Settings</a>
+          : <button type="button" onClick={logout} className="text-sm font-medium text-soft hover:text-ink">Log out</button>}
       </div>
     </div>
   );

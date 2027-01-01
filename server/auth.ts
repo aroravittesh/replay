@@ -60,6 +60,11 @@ const Creds = z.strictObject({
 
 export const authRoutes = Router();
 
+// The desktop app has no cookies; it sends this header and gets the session token in the body,
+// which it then presents to the AI proxy as a Bearer key. The web app never asks, so its token
+// stays httpOnly-only (safe from page JavaScript).
+const wantsToken = (req: Request) => req.get("x-replay-client") === "desktop";
+
 authRoutes.post("/api/signup", async (req, res) => {
   const parsed = Creds.parse(req.body);
   const email = parsed.email.trim().toLowerCase();
@@ -68,8 +73,9 @@ authRoutes.post("/api/signup", async (req, res) => {
   }
   const [user] = await query<{ id: number }>(
     "INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id", [email, hashPassword(parsed.password)]);
-  setCookie(res, await createSession(user.id));
-  res.status(201).json({ email });
+  const token = await createSession(user.id);
+  setCookie(res, token);
+  res.status(201).json({ email, ...(wantsToken(req) && { token }) });
 });
 
 authRoutes.post("/api/login", async (req, res) => {
@@ -80,8 +86,9 @@ authRoutes.post("/api/login", async (req, res) => {
   if (!user?.password_hash || !verifyPassword(parsed.password, user.password_hash)) {
     res.status(401).json({ error: "Wrong email or password" }); return;
   }
-  setCookie(res, await createSession(user.id));
-  res.json({ email });
+  const token = await createSession(user.id);
+  setCookie(res, token);
+  res.json({ email, ...(wantsToken(req) && { token }) });
 });
 
 authRoutes.post("/api/logout", async (req, res) => {

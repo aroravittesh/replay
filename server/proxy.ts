@@ -36,3 +36,15 @@ export async function aiProxy(req: Request, res: Response) {
   const text = await upstream.text();
   res.status(upstream.status).set("content-type", upstream.headers.get("content-type") ?? "application/json").send(text);
 }
+
+// How much of this month's AI allowance a signed-in user has used. The desktop Settings screen
+// reads this (with its Bearer session token) to show "12 / 30 runs" and warn before the cap.
+export async function aiUsage(req: Request, res: Response) {
+  const [scheme, token] = (req.get("authorization") ?? "").split(" ");
+  if (scheme !== "Bearer" || !token) { res.status(401).json({ error: "Sign in to see usage" }); return; }
+  const [session] = await query<{ user_id: number }>("SELECT user_id FROM sessions WHERE token = $1", [token]);
+  if (!session) { res.status(401).json({ error: "Session expired — sign in again" }); return; }
+  const month = new Date().toISOString().slice(0, 7);
+  const [u] = await query<{ calls: number }>("SELECT calls FROM ai_usage WHERE user_id = $1 AND month = $2", [session.user_id, month]);
+  res.json({ calls: u?.calls ?? 0, limit: LIMIT });
+}

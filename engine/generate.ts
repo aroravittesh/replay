@@ -1,6 +1,6 @@
-import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
+import { aiClient } from "./ai.ts";
 import type { Exploration, PageInfo } from "./explore.ts";
 import { hasGeneratedId, isRisky, stablePart, AiTest, Test, type Step } from "./steps.ts";
 
@@ -238,7 +238,7 @@ ${fixedIds ? "" : "- Never goto a path containing a long generated id. Open such
   const model = process.env.OPENAI_MODEL ?? "gpt-6.1-terra";
   log(`Asking ${model} to write tests for ${usable.length} pages...`);
 
-  const response = await new OpenAI().responses.parse({
+  const response = await (await aiClient()).responses.parse({
     model,
     instructions,
     input: JSON.stringify(summary),

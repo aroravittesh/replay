@@ -33,6 +33,24 @@ export type Bug = {
 
 export type Run = Omit<RunSummary, "results" | "bugs"> & { project_id: number; log: string[]; results: Result[]; bugs: Bug[]; suspects: { problem: string; url: string }[] };
 
+// Whether we're running inside the desktop app (one local user, no login, Settings screen shown).
+// Set once by loadMe() at startup; read synchronously afterwards.
+let _desktop = false;
+export const isDesktop = () => _desktop;
+
+export async function loadMe(): Promise<{ authed: boolean; desktop: boolean; email?: string }> {
+  try {
+    const r = await fetch("/api/me");
+    if (!r.ok) { _desktop = false; return { authed: false, desktop: false }; }
+    const d = await r.json();
+    _desktop = !!d.desktop;
+    return { authed: true, desktop: _desktop, email: d.email };
+  } catch {
+    _desktop = false;
+    return { authed: false, desktop: false };
+  }
+}
+
 export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,

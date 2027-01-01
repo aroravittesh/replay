@@ -24,6 +24,13 @@ CREATE TABLE IF NOT EXISTS ai_usage (
   PRIMARY KEY (user_id, month)
 );
 
+-- Desktop-only local settings (one machine, one user): which AI to use, the cloud token, or an
+-- own OpenAI key. Never used on the hosted server. A simple key/value store.
+CREATE TABLE IF NOT EXISTS app_settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS projects (
   id         INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   owner_id   INT NOT NULL REFERENCES users ON DELETE CASCADE,
