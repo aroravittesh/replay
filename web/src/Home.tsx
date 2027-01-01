@@ -1,6 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { api, isActive, useLive, type ProjectSummary } from "./api";
-import { outcome, Problem, stateDot, TopBar } from "./parts";
+import { HeroAmbient, outcome, Problem, stateDot, TopBar } from "./parts";
+
+function Stat({ value, label }: { value: number | string; label: string }) {
+  return (
+    <div className="panel p-4">
+      <p className="text-2xl font-bold tabular-nums">{value}</p>
+      <p className="mt-0.5 text-sm text-soft">{label}</p>
+    </div>
+  );
+}
 
 export function Home() {
   const { data: projects, error, reload } = useLive<ProjectSummary[]>("/projects", (d) => d.some((p) => isActive(p.last_run?.status)));
@@ -23,35 +32,57 @@ export function Home() {
     }
   }
 
+  const has = projects && projects.length > 0;
+  const checks = projects?.reduce((n, p) => n + p.tests, 0) ?? 0;
+  const attention = projects?.filter((p) => p.last_run && p.last_run.kind === "check" && (p.last_run.bugs > 0 || p.last_run.status === "error")).length ?? 0;
+
   return (
     <div>
-      <TopBar />
+      <TopBar back={{ href: "#/", label: "Go Back" }} />
 
-      <header className="mt-10">
-        <h1 className="text-3xl font-bold tracking-tight">Your sites</h1>
-        <p className="mt-1.5 text-soft">Add a site to test, or open one Replay already knows.</p>
-      </header>
-
-      <form onSubmit={quickAdd} className="panel mt-5 p-4">
-        <div className="flex flex-col gap-2.5 sm:flex-row">
-          <input name="url" type="url" required autoFocus placeholder="Paste a site URL — https://…" className="field mt-0 flex-1" />
-          <button className="primary whitespace-nowrap" disabled={busy}>{busy ? "Adding…" : "Add site"}</button>
+      {/* Command panel — add a site */}
+      <section className="hero relative mt-8 overflow-hidden px-6 py-8 md:px-10 md:py-10">
+        <HeroAmbient />
+        <div className="relative z-10">
+          <h1 className="text-3xl font-bold tracking-tight">Your sites</h1>
+          <p className="mt-1.5 text-white/60">Add a site to test, or open one Replay already knows.</p>
+          <form onSubmit={quickAdd} className="mt-6 flex max-w-2xl flex-col gap-2.5 sm:flex-row">
+            <input name="url" type="url" required autoFocus placeholder="Paste a site URL — https://…"
+              className="flex-1 rounded-[10px] border border-white/15 bg-white/10 px-3.5 py-2.5 text-white placeholder:text-white/45 focus:border-white/60 focus:bg-white/15 focus:outline-none" />
+            <button disabled={busy}
+              className="rounded-[10px] bg-white px-5 py-2.5 font-semibold text-ink transition hover:bg-white/90 active:translate-y-px disabled:opacity-50">
+              {busy ? "Adding…" : "Add site"}
+            </button>
+          </form>
+          <p className="mt-2.5 text-sm text-white/45">
+            Needs a login or creates data? <a href="#/new" className="text-white underline decoration-white/30 hover:decoration-white">Use the full setup</a>.
+          </p>
+          {addError && <div className="mt-4 max-w-2xl"><Problem>{addError}</Problem></div>}
         </div>
-        <p className="mt-2.5 text-sm text-faint">
-          Needs a login or creates data? <a href="#/new" className="link">Use the full setup</a>.
-        </p>
-        {addError && <div className="mt-3"><Problem>{addError}</Problem></div>}
-      </form>
+      </section>
 
       {error && <div className="mt-4"><Problem>{error}</Problem></div>}
 
+      {has && (
+        <div className="mt-4 grid grid-cols-3 gap-3">
+          <Stat value={projects!.length} label={projects!.length === 1 ? "site" : "sites"} />
+          <Stat value={checks} label="checks known" />
+          <Stat value={attention} label="need attention" />
+        </div>
+      )}
+
+      <div className="mt-8 flex items-baseline justify-between">
+        <h2 className="text-lg font-bold tracking-tight">{has ? "Sites" : ""}</h2>
+      </div>
+
       {projects?.length === 0 ? (
-        <div className="panel mt-4 px-6 py-12 text-center">
-          <p className="font-medium">No sites yet</p>
-          <p className="mt-1 text-sm text-soft">Paste a URL above and Replay will learn how it should behave.</p>
+        <div className="panel mt-2 flex flex-col items-center px-6 py-16 text-center">
+          <span className="flex size-12 items-center justify-center rounded-full border border-edge2 bg-raised text-xl">↑</span>
+          <p className="mt-4 font-semibold">No sites yet</p>
+          <p className="mt-1 max-w-sm text-sm text-soft">Paste a URL above. Replay will explore the app, write tests, and learn how it should behave — then watch for anything that breaks.</p>
         </div>
       ) : (
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+        <ul className="mt-3 grid gap-3 sm:grid-cols-2">
           {projects?.map((p) => (
             <li key={p.id}>
               <a href={`#/projects/${p.id}`} className="card group flex h-full flex-col p-5">

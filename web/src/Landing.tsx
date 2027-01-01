@@ -1,6 +1,23 @@
+import Lenis from "lenis";
+import { useEffect, useRef, useState } from "react";
 import { HeroAmbient, Mark, Reveal } from "./parts";
 
 const APP = "#/app";
+
+// Smooth scrolling + soft fades at the top and bottom edges.
+function useSmoothScroll() {
+  const lenis = useRef<Lenis | null>(null);
+  const [y, setY] = useState(0);
+  const [limit, setLimit] = useState(1);
+  useEffect(() => {
+    const l = new Lenis({ duration: 1.1, smoothWheel: true });
+    lenis.current = l;
+    l.on("scroll", ({ scroll, limit }: { scroll: number; limit: number }) => { setY(scroll); setLimit(limit || 1); });
+    let id = requestAnimationFrame(function raf(t) { l.raf(t); id = requestAnimationFrame(raf); });
+    return () => { cancelAnimationFrame(id); l.destroy(); lenis.current = null; };
+  }, []);
+  return { lenis, topOpacity: Math.min(y / 90, 1), bottomOpacity: Math.min((limit - y) / 90, 1) };
+}
 
 function Step({ n, title, body }: { n: string; title: string; body: string }) {
   return (
@@ -31,8 +48,13 @@ function Stat({ big, label }: { big: string; label: string }) {
 }
 
 export function Landing() {
+  const { lenis, topOpacity, bottomOpacity } = useSmoothScroll();
   return (
     <div>
+      {/* Soft fades at the top and bottom edges as you scroll */}
+      <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-40 h-24" style={{ opacity: topOpacity, background: "linear-gradient(to bottom, var(--color-bg) 12%, transparent)" }} />
+      <div aria-hidden className="pointer-events-none fixed inset-x-0 bottom-0 z-40 h-28" style={{ opacity: bottomOpacity, background: "linear-gradient(to top, var(--color-bg) 12%, transparent)" }} />
+
       {/* Nav */}
       <nav className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
         <a href="#/" className="flex items-center gap-2.5">
@@ -59,7 +81,7 @@ export function Landing() {
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-4">
               <a href={APP} className="rounded-[10px] bg-white px-6 py-3 text-base font-semibold text-ink transition hover:bg-white/90 active:translate-y-px">Try Replay</a>
-              <button type="button" onClick={() => document.getElementById("how")?.scrollIntoView({ behavior: "smooth" })}
+              <button type="button" onClick={() => lenis.current?.scrollTo("#how", { offset: -20 })}
                 className="text-sm font-medium text-white/70 hover:text-white">See how it works</button>
             </div>
           </div>

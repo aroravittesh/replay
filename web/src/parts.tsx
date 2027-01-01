@@ -105,7 +105,7 @@ export function HeroAmbient() {
 export function TopBar({ back }: { back?: { href: string; label: string } }) {
   return (
     <div className="flex items-center justify-between">
-      <a href="#/app" className="flex items-center gap-2.5">
+      <a href="#/" className="flex items-center gap-2.5">
         <Mark />
         <span className="text-lg font-bold tracking-tight">Replay</span>
       </a>

@@ -6,7 +6,9 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "vite build && tsx --env-file=.env server/start.ts",
     "learn": "tsx cli.ts learn",
-    "check": "tsx cli.ts check"
+    "check": "tsx cli.ts check",
+    "server": "tsx --env-file=.env server/start.ts",
+    "dev": "vite"
   },
   "keywords": [],
   "author": "",
@@ -16,6 +18,7 @@
   "dependencies": {
     "express": "^5.3.0",
     "framer-motion": "^15.1.0",
+    "lenis": "^1.3.32",
     "openai": "^7.82.1",
     "pg": "^8.23.1",
     "playwright": "^1.66.1",
