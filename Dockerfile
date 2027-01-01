@@ -2,7 +2,7 @@
 FROM mcr.microsoft.com/playwright:v1.66.1-jammy
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
+RUN npm install
 COPY . .
 RUN npx vite build            # builds the dashboard into web/dist
 ENV REPLAY_PORT=4000

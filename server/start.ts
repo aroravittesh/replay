@@ -3,7 +3,9 @@ import { app } from "./api.ts";
 import { setUpDatabase } from "./db.ts";
 import { startWorker } from "./worker.ts";
 
-const port = Number(process.env.REPLAY_PORT ?? 4000);
+// Deployed hosts (Railway, Render, Fly…) set PORT and need 0.0.0.0. Locally we stay on 127.0.0.1.
+const port = Number(process.env.PORT ?? process.env.REPLAY_PORT ?? 4000);
+const host = process.env.REPLAY_HOST ?? (process.env.PORT ? "0.0.0.0" : "127.0.0.1");
 
 // Stop at once on Ctrl+C. Otherwise the browser closes first, and the run carries on without it
 // and records failures that aren't real. The next start marks that run as stopped
@@ -14,7 +16,7 @@ await setUpDatabase();
 // Claim the port first: a second copy started by accident must stop here,
 // before its worker touches the first copy's runs
 await new Promise<void>((resolve) => {
-  app.listen(port, "127.0.0.1", (err) => {
+  app.listen(port, host, (err) => {
     if (!err) return resolve();
     console.error((err as { code?: string }).code === "EADDRINUSE"
       ? `Port ${port} is taken. Replay is probably already running in another terminal.`

@@ -2,7 +2,8 @@ import Lenis from "lenis";
 import { useEffect, useRef, useState } from "react";
 import { HeroAmbient, Mark, Reveal } from "./parts";
 
-const APP = "#/app";
+// Same-origin app by default; on the standalone Vercel landing, set VITE_APP_URL to the deployed app.
+const APP = import.meta.env.VITE_APP_URL || "#/app";
 
 // Smooth scrolling + soft fades at the top and bottom edges.
 function useSmoothScroll() {

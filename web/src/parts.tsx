@@ -101,7 +101,11 @@ export function HeroAmbient() {
   );
 }
 
-// Slim top bar on every page except home. `back` is an optional { href, label }.
+async function logout() {
+  try { await fetch("/api/logout", { method: "POST" }); } finally { location.hash = "/"; location.reload(); }
+}
+
+// Slim top bar on every app page. `back` is an optional { href, label }.
 export function TopBar({ back }: { back?: { href: string; label: string } }) {
   return (
     <div className="flex items-center justify-between">
@@ -109,7 +113,10 @@ export function TopBar({ back }: { back?: { href: string; label: string } }) {
         <Mark />
         <span className="text-lg font-bold tracking-tight">Replay</span>
       </a>
-      {back && <a href={back.href} className="inline-flex items-center gap-1 text-sm link">‹ {back.label}</a>}
+      <div className="flex items-center gap-5">
+        {back && <a href={back.href} className="inline-flex items-center gap-1 text-sm link">‹ {back.label}</a>}
+        <button type="button" onClick={logout} className="text-sm font-medium text-soft hover:text-ink">Log out</button>
+      </div>
     </div>
   );
 }

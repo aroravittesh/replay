@@ -6,8 +6,15 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- One local user for now. Real accounts can be added later without changing the other tables
-INSERT INTO users (email) VALUES ('local@replay') ON CONFLICT DO NOTHING;
+-- Accounts: password is a salted scrypt hash, never plain text
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+
+-- Login sessions: one random token per sign-in, kept in an httpOnly cookie
+CREATE TABLE IF NOT EXISTS sessions (
+  token      TEXT PRIMARY KEY,
+  user_id    INT NOT NULL REFERENCES users ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
 CREATE TABLE IF NOT EXISTS projects (
   id         INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

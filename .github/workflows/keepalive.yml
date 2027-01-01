@@ -1,0 +1,21 @@
+name: Keep-alive
+
+# Pings the deployed app's health endpoint so it stays warm and you get a heartbeat.
+# Set a repo variable HEALTH_URL = https://<your-railway-domain>/api/health
+# (Settings → Secrets and variables → Actions → Variables). /api/health is open (no password).
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # every 10 minutes (GitHub may delay a few minutes)
+  workflow_dispatch: {}       # lets you run it by hand too
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping health endpoint
+        run: |
+          URL="${{ vars.HEALTH_URL }}"
+          if [ -z "$URL" ]; then echo "Set repo variable HEALTH_URL first."; exit 0; fi
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 25 "$URL" || echo "000")
+          echo "GET $URL -> $code"
+          [ "$code" = "200" ] || { echo "Health check did not return 200"; exit 1; }

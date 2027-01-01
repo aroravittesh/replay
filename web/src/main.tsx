@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
+import { Auth } from "./Auth";
 import { Home } from "./Home";
 import { Landing } from "./Landing";
 import { NewProject } from "./NewProject";
@@ -19,21 +20,31 @@ function usePath() {
   return path;
 }
 
+const Shell = ({ children }: { children: React.ReactNode }) =>
+  <main className="mx-auto w-full max-w-3xl px-6 py-10 md:py-14">{children}</main>;
+
 function App() {
   const path = usePath();
   const [, page, rawId] = path.split("/");
   const id = Number(rawId);
 
+  // Am I signed in? Checked once; the login screen flips this on success.
+  const [authed, setAuthed] = useState<boolean | null>(null);
+  useEffect(() => { fetch("/api/me").then((r) => setAuthed(r.ok)).catch(() => setAuthed(false)); }, []);
+
   let content;
-  if (path === "/") content = <Landing />; // full-bleed
-  else if (page === "projects" && id) content = <main className="mx-auto w-full max-w-3xl px-6 py-10 md:py-14"><ProjectPage key={id} id={id} /></main>;
-  else if (page === "runs" && id) content = <main className="mx-auto w-full max-w-3xl px-6 py-10 md:py-14"><RunPage key={id} id={id} /></main>;
-  else if (page === "new") content = <main className="mx-auto w-full max-w-3xl px-6 py-10 md:py-14"><NewProject onCreated={(n) => { location.hash = `/projects/${n}`; }} /></main>;
-  else content = <main className="mx-auto w-full max-w-3xl px-6 py-10 md:py-14"><Home /></main>;
+  let key = path;
+  if (path === "/") content = <Landing />; // landing is public + full-bleed
+  else if (authed === null) { content = <Shell><div className="h-40" /></Shell>; key = "loading"; }
+  else if (!authed) { content = <Shell><Auth onDone={() => setAuthed(true)} /></Shell>; key = "auth"; }
+  else if (page === "projects" && id) content = <Shell><ProjectPage key={id} id={id} /></Shell>;
+  else if (page === "runs" && id) content = <Shell><RunPage key={id} id={id} /></Shell>;
+  else if (page === "new") content = <Shell><NewProject onCreated={(n) => { location.hash = `/projects/${n}`; }} /></Shell>;
+  else content = <Shell><Home /></Shell>;
 
   return (
     <AnimatePresence mode="wait">
-      <motion.div key={path}
+      <motion.div key={key}
         initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
         transition={{ duration: 0.22, ease: [0.22, 0.61, 0.36, 1] }}>
         {content}
@@ -43,3 +54,8 @@ function App() {
 }
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+
+// Install as an app (PWA). Only over HTTPS (deployed) — skipped on local http so dev stays simple.
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+}

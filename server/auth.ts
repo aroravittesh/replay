@@ -1,0 +1,202 @@
+// Accounts: email + password, sessions in Postgres, one httpOnly cookie. No external auth deps.
+import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { Router, type NextFunction, type Request, type Response } from "express";
+import { z } from "zod";
+import { query } from "./db.ts";
+
+const COOKIE = "replay_session";
+const THIRTY_DAYS = 30 * 24 * 60 * 60;
+const secure = Boolean(process.env.PORT); // deployed (host sets PORT) → Secure cookie over HTTPS
+
+export function hashPassword(pw: string): string {
+  const salt = randomBytes(16).toString("hex");
+  return `${salt}:${scryptSync(pw, salt, 64).toString("hex")}`;
+}
+function verifyPassword(pw: string, stored: string): boolean {
+  const [salt, hash] = stored.split(":");
+  if (!salt || !hash) return false;
+  const a = scryptSync(pw, salt, 64);
+  const b = Buffer.from(hash, "hex");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function readCookie(req: Request, name: string): string | undefined {
+  for (const part of (req.headers.cookie ?? "").split(";")) {
+    const [k, ...v] = part.trim().split("=");
+    if (k === name) return decodeURIComponent(v.join("="));
+  }
+}
+const setCookie = (res: Response, token: string) =>
+  res.append("Set-Cookie", `${COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${THIRTY_DAYS}${secure ? "; Secure" : ""}`);
+const clearCookie = (res: Response) =>
+  res.append("Set-Cookie", `${COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure ? "; Secure" : ""}`);
+
+async function createSession(userId: number): Promise<string> {
+  const token = randomBytes(32).toString("hex");
+  await query("INSERT INTO sessions (token, user_id) VALUES ($1, $2)", [token, userId]);
+  return token;
+}
+
+async function userIdFromReq(req: Request): Promise<number | null> {
+  const token = readCookie(req, COOKIE);
+  if (!token) return null;
+  const [row] = await query<{ user_id: number }>("SELECT user_id FROM sessions WHERE token = $1", [token]);
+  return row?.user_id ?? null;
+}
+
+// Sets req.userId for protected routes
+export async function requireAuth(req: Request, res: Response, next: NextFunction) {
+  const id = await userIdFromReq(req);
+  if (!id) { res.status(401).json({ error: "Please sign in" }); return; }
+  (req as Request & { userId: number }).userId = id;
+  next();
+}
+export const uid = (req: Request) => (req as Request & { userId: number }).userId;
+
+const Creds = z.strictObject({
+  email: z.email().max(200),
+  password: z.string().min(8, "Use at least 8 characters").max(200),
+});
+
+export const authRoutes = Router();
+
+authRoutes.post("/api/signup", async (req, res) => {
+  const parsed = Creds.parse(req.body);
+  const email = parsed.email.trim().toLowerCase();
+  if ((await query("SELECT 1 FROM users WHERE email = $1", [email])).length) {
+    res.status(409).json({ error: "An account with that email already exists" }); return;
+  }
+  const [user] = await query<{ id: number }>(
+    "INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id", [email, hashPassword(parsed.password)]);
+  setCookie(res, await createSession(user.id));
+  res.status(201).json({ email });
+});
+
+authRoutes.post("/api/login", async (req, res) => {
+  const parsed = Creds.parse(req.body);
+  const email = parsed.email.trim().toLowerCase();
+  const [user] = await query<{ id: number; password_hash: string | null }>(
+    "SELECT id, password_hash FROM users WHERE email = $1", [email]);
+  if (!user?.password_hash || !verifyPassword(parsed.password, user.password_hash)) {
+    res.status(401).json({ error: "Wrong email or password" }); return;
+  }
+  setCookie(res, await createSession(user.id));
+  res.json({ email });
+});
+
+authRoutes.post("/api/logout", async (req, res) => {
+  const token = readCookie(req, COOKIE);
+  if (token) await query("DELETE FROM sessions WHERE token = $1", [token]);
+  clearCookie(res);
+  res.json({ ok: true });
+});
+
+authRoutes.get("/api/me", async (req, res) => {
+  const id = await userIdFromReq(req);
+  if (!id) { res.status(401).json({ error: "Not signed in" }); return; }
+  const [u] = await query<{ email: string }>("SELECT email FROM users WHERE id = $1", [id]);
+  res.json({ email: u?.email });
+});
+
+// ---- Google sign-in (OAuth 2.0 / OpenID Connect) ----
+const GOOGLE_ID = process.env.GOOGLE_CLIENT_ID;
+const GOOGLE_SECRET = process.env.GOOGLE_CLIENT_SECRET;
+const googleEnabled = Boolean(GOOGLE_ID && GOOGLE_SECRET);
+const redirectUri = (req: Request) => `${req.protocol}://${req.get("host")}/api/auth/google/callback`;
+
+const GH_ID = process.env.GITHUB_CLIENT_ID;
+const GH_SECRET = process.env.GITHUB_CLIENT_SECRET;
+const githubEnabled = Boolean(GH_ID && GH_SECRET);
+const ghRedirect = (req: Request) => `${req.protocol}://${req.get("host")}/api/auth/github/callback`;
+
+// The login screen asks this so it only shows a provider's button when it's set up.
+authRoutes.get("/api/auth/config", (_req, res) => res.json({ google: googleEnabled, github: githubEnabled }));
+
+authRoutes.get("/api/auth/google", (req, res) => {
+  if (!googleEnabled) { res.status(404).send("Google sign-in is not configured"); return; }
+  const state = randomBytes(16).toString("hex");
+  res.append("Set-Cookie", `g_state=${state}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600${secure ? "; Secure" : ""}`);
+  const params = new URLSearchParams({
+    client_id: GOOGLE_ID!, redirect_uri: redirectUri(req), response_type: "code",
+    scope: "openid email", state, access_type: "online", prompt: "select_account",
+  });
+  res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`);
+});
+
+authRoutes.get("/api/auth/google/callback", async (req, res) => {
+  try {
+    if (!googleEnabled) throw new Error("not configured");
+    const code = String(req.query.code ?? "");
+    const state = String(req.query.state ?? "");
+    if (!code || !state || state !== readCookie(req, "g_state")) throw new Error("bad state");
+
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code, client_id: GOOGLE_ID!, client_secret: GOOGLE_SECRET!,
+        redirect_uri: redirectUri(req), grant_type: "authorization_code",
+      }),
+    });
+    if (!tokenRes.ok) throw new Error("token exchange failed");
+
+    // id_token comes straight from Google's token endpoint over TLS, so we can trust its payload.
+    const { id_token } = (await tokenRes.json()) as { id_token?: string };
+    const payload = JSON.parse(Buffer.from((id_token ?? "").split(".")[1] ?? "", "base64url").toString());
+    const email = String(payload.email ?? "").toLowerCase();
+    if (!email || payload.email_verified === false) throw new Error("no verified email");
+
+    let [user] = await query<{ id: number }>("SELECT id FROM users WHERE email = $1", [email]);
+    if (!user) [user] = await query<{ id: number }>("INSERT INTO users (email) VALUES ($1) RETURNING id", [email]);
+    setCookie(res, await createSession(user.id));
+    res.redirect("/#/app");
+  } catch {
+    res.redirect("/#/app?auth=google_failed");
+  }
+});
+
+// ---- GitHub sign-in (OAuth 2.0) ----
+authRoutes.get("/api/auth/github", (req, res) => {
+  if (!githubEnabled) { res.status(404).send("GitHub sign-in is not configured"); return; }
+  const state = randomBytes(16).toString("hex");
+  res.append("Set-Cookie", `gh_state=${state}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600${secure ? "; Secure" : ""}`);
+  const params = new URLSearchParams({
+    client_id: GH_ID!, redirect_uri: ghRedirect(req), scope: "read:user user:email", state, allow_signup: "true",
+  });
+  res.redirect(`https://github.com/login/oauth/authorize?${params}`);
+});
+
+authRoutes.get("/api/auth/github/callback", async (req, res) => {
+  try {
+    if (!githubEnabled) throw new Error("not configured");
+    const code = String(req.query.code ?? "");
+    const state = String(req.query.state ?? "");
+    if (!code || !state || state !== readCookie(req, "gh_state")) throw new Error("bad state");
+
+    const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+      body: new URLSearchParams({ client_id: GH_ID!, client_secret: GH_SECRET!, code, redirect_uri: ghRedirect(req) }),
+    });
+    if (!tokenRes.ok) throw new Error("token exchange failed");
+    const { access_token } = (await tokenRes.json()) as { access_token?: string };
+    if (!access_token) throw new Error("no token");
+
+    // GitHub hides the public email by default, so ask for the verified primary one.
+    const emailsRes = await fetch("https://api.github.com/user/emails", {
+      headers: { authorization: `Bearer ${access_token}`, "user-agent": "Replay", accept: "application/vnd.github+json" },
+    });
+    if (!emailsRes.ok) throw new Error("emails fetch failed");
+    const emails = (await emailsRes.json()) as { email: string; primary: boolean; verified: boolean }[];
+    const picked = emails.find((e) => e.primary && e.verified) ?? emails.find((e) => e.verified);
+    const email = picked?.email?.toLowerCase();
+    if (!email) throw new Error("no verified email");
+
+    let [user] = await query<{ id: number }>("SELECT id FROM users WHERE email = $1", [email]);
+    if (!user) [user] = await query<{ id: number }>("INSERT INTO users (email) VALUES ($1) RETURNING id", [email]);
+    setCookie(res, await createSession(user.id));
+    res.redirect("/#/app");
+  } catch {
+    res.redirect("/#/app?auth=github_failed");
+  }
+});

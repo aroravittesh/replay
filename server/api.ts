@@ -5,22 +5,22 @@ import { z } from "zod";
 import { renderReport, type Bug } from "../engine/report.ts";
 import type { Result } from "../engine/run.ts";
 import { ResetName, Step } from "../engine/steps.ts";
+import { authRoutes, requireAuth, uid } from "./auth.ts";
 import { query } from "./db.ts";
 
 export const app = express();
 app.disable("x-powered-by");
+app.set("trust proxy", 1); // behind Railway/Vercel's proxy, so req.protocol is https for OAuth redirects
 
-// There are no accounts yet, so only this computer may use the API. The Host and Origin
-// checks stop a website you happen to visit from sending requests to it
-const LOCAL = new Set(["localhost", "127.0.0.1"]);
-app.use((req, res, next) => {
-  const origin = req.get("origin");
-  const allowed = LOCAL.has(req.hostname)
-    && (!origin || (URL.canParse(origin) && LOCAL.has(new URL(origin).hostname)));
-  if (allowed) next();
-  else res.status(403).json({ error: "Only available on this computer" });
-});
 app.use(express.json({ limit: "200kb" }));
+
+// Accounts. signup / login / logout / me are open; /api/health is open (for uptime pings);
+// every other /api route needs a valid session (requireAuth sets req.userId).
+app.use(authRoutes);
+app.use("/api", (req, res, next) => {
+  if (req.path === "/health") return next();
+  requireAuth(req, res, next);
+});
 
 class NotFound extends Error {}
 
@@ -44,15 +44,18 @@ const NewRun = z.strictObject({
     .default({}),
 }).prefault({});
 
-const project = async (id: unknown) => {
-  const [row] = await query("SELECT * FROM projects WHERE id = $1", [Id.parse(id)]);
+const project = async (id: unknown, userId: number) => {
+  const [row] = await query("SELECT * FROM projects WHERE id = $1 AND owner_id = $2", [Id.parse(id), userId]);
   if (!row) throw new NotFound("No such project");
   return row;
 };
-const run = async (id: unknown) => {
+const run = async (id: unknown, userId: number) => {
   const [row] = await query(
-    "SELECT id, project_id, kind, status, target_url, vars, log, error, created_at, started_at, finished_at, coalesce(exploration->'suspects', '[]') AS suspects FROM runs WHERE id = $1",
-    [Id.parse(id)]);
+    `SELECT r.id, r.project_id, r.kind, r.status, r.target_url, r.vars, r.log, r.error, r.created_at, r.started_at, r.finished_at,
+            coalesce(r.exploration->'suspects', '[]') AS suspects
+     FROM runs r JOIN projects p ON p.id = r.project_id
+     WHERE r.id = $1 AND p.owner_id = $2`,
+    [Id.parse(id), userId]);
   if (!row) throw new NotFound("No such run");
   return row;
 };
@@ -66,12 +69,12 @@ app.post("/api/projects", async (req, res) => {
   const p = NewProject.parse(req.body);
   const [row] = await query(
     `INSERT INTO projects (owner_id, name, url, clicks, allow, login, reset)
-     VALUES ((SELECT id FROM users WHERE email = 'local@replay'), $1, $2, $3, $4, $5, $6) RETURNING *`,
-    [p.name ?? new URL(p.url).host, p.url, p.clicks, p.allow, p.login ? JSON.stringify(p.login) : null, p.reset ?? null]);
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+    [uid(req), p.name ?? new URL(p.url).host, p.url, p.clicks, p.allow, p.login ? JSON.stringify(p.login) : null, p.reset ?? null]);
   res.status(201).json(row);
 });
 
-app.get("/api/projects", async (_req, res) => {
+app.get("/api/projects", async (req, res) => {
   res.json(await query(`
     SELECT p.id, p.name, p.url, p.created_at,
       (SELECT count(*)::int FROM tests t WHERE t.project_id = p.id AND t.active) AS tests,
@@ -79,11 +82,11 @@ app.get("/api/projects", async (_req, res) => {
         SELECT id, kind, status, created_at,
           (SELECT count(*)::int FROM bugs WHERE run_id = runs.id) AS bugs
         FROM runs WHERE project_id = p.id ORDER BY id DESC LIMIT 1) r) AS last_run
-    FROM projects p ORDER BY p.id`));
+    FROM projects p WHERE p.owner_id = $1 ORDER BY p.id`, [uid(req)]));
 });
 
 app.get("/api/projects/:id", async (req, res) => {
-  const p = await project(req.params.id);
+  const p = await project(req.params.id, uid(req));
   const tests = await query("SELECT id, name, source, steps FROM tests WHERE project_id = $1 AND active ORDER BY id", [p.id]);
   const runs = await query(`
     SELECT r.id, r.kind, r.status, r.target_url, r.vars, r.error, r.created_at, r.finished_at,
@@ -101,7 +104,7 @@ app.get("/api/projects/:id", async (req, res) => {
 
 for (const kind of ["learn", "check"] as const) {
   app.post(`/api/projects/:id/${kind}`, async (req, res) => {
-    const p = await project(req.params.id);
+    const p = await project(req.params.id, uid(req));
     const body = NewRun.parse(req.body);
     const [row] = await query(
       "INSERT INTO runs (project_id, kind, target_url, vars) VALUES ($1, $2, $3, $4) RETURNING id, kind, status, target_url",
@@ -111,14 +114,14 @@ for (const kind of ["learn", "check"] as const) {
 }
 
 app.get("/api/runs/:id", async (req, res) => {
-  const r = await run(req.params.id);
+  const r = await run(req.params.id, uid(req));
   const results = await query("SELECT id, name, status, detail FROM results WHERE run_id = $1 ORDER BY position", [r.id]);
   const bugs = await query("SELECT id, title, severity, detail, verdict FROM bugs WHERE run_id = $1 ORDER BY id", [r.id]);
   res.json({ ...r, results, bugs });
 });
 
 app.get("/api/runs/:id/report", async (req, res) => {
-  const r = await run(req.params.id);
+  const r = await run(req.params.id, uid(req));
   if (r.status === "queued" || r.status === "running") throw new NotFound("This run hasn't finished yet");
   const results = await query<{ detail: Result }>("SELECT detail FROM results WHERE run_id = $1 ORDER BY position", [r.id]);
   if (results.length === 0) throw new NotFound("This run stopped before testing anything");
@@ -132,7 +135,10 @@ app.get("/api/runs/:id/report", async (req, res) => {
 
 const SCREENSHOTS = resolve("output/runs") + sep;
 app.get("/api/results/:id/screenshot", async (req, res) => {
-  const [row] = await query("SELECT detail->>'screenshot' AS path FROM results WHERE id = $1", [Id.parse(req.params.id)]);
+  const [row] = await query(
+    `SELECT x.detail->>'screenshot' AS path FROM results x
+     JOIN runs rn ON rn.id = x.run_id JOIN projects p ON p.id = rn.project_id
+     WHERE x.id = $1 AND p.owner_id = $2`, [Id.parse(req.params.id), uid(req)]);
   const path = row?.path ? resolve(row.path) : "";
   if (!path.startsWith(SCREENSHOTS)) throw new NotFound("No screenshot");
   res.sendFile(path, (err) => { if (err && !res.headersSent) res.status(404).json({ error: "No screenshot" }); });
@@ -141,7 +147,10 @@ app.get("/api/results/:id/screenshot", async (req, res) => {
 // Was Replay right? This is how we'll measure false alarms
 app.patch("/api/bugs/:id", async (req, res) => {
   const { verdict } = z.strictObject({ verdict: z.enum(["real", "false_alarm"]).nullable() }).parse(req.body);
-  const [row] = await query("UPDATE bugs SET verdict = $2 WHERE id = $1 RETURNING id, title, verdict", [Id.parse(req.params.id), verdict]);
+  const [row] = await query(
+    `UPDATE bugs SET verdict = $2 WHERE id = $1 AND run_id IN (
+       SELECT rn.id FROM runs rn JOIN projects p ON p.id = rn.project_id WHERE p.owner_id = $3
+     ) RETURNING id, title, verdict`, [Id.parse(req.params.id), verdict, uid(req)]);
   if (!row) throw new NotFound("No such bug");
   res.json(row);
 });
