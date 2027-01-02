@@ -2,8 +2,8 @@ import Lenis from "lenis";
 import { useEffect, useRef, useState } from "react";
 import { HeroAmbient, Mark, Reveal } from "./parts";
 
-// Same-origin app by default; on the standalone Vercel landing, set VITE_APP_URL to the deployed app.
-const APP = import.meta.env.VITE_APP_URL || "#/app";
+// Replay is a desktop app — the website only points people to the download.
+const DOWNLOAD = "https://github.com/aroravittesh/replay/releases/latest";
 
 // Smooth scrolling + soft fades at the top and bottom edges.
 function useSmoothScroll() {
@@ -64,7 +64,7 @@ export function Landing() {
         </a>
         <div className="flex items-center gap-5">
           <a href="https://github.com/aroravittesh/replay" target="_blank" rel="noreferrer" className="hidden text-sm font-medium text-soft hover:text-ink sm:block">GitHub</a>
-          <a href={APP} className="primary">Try Replay</a>
+          <a href={DOWNLOAD} target="_blank" rel="noreferrer" className="primary">Download</a>
         </div>
       </nav>
 
@@ -81,9 +81,10 @@ export function Landing() {
               Replay explores your web app, writes the end-to-end tests for you, and tells you — deterministically — the moment a new build breaks one. No test scripts to write. No flaky AI guessing.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-4">
-              <a href={APP} className="rounded-[10px] bg-white px-6 py-3 text-base font-semibold text-ink transition hover:bg-white/90 active:translate-y-px">Try Replay</a>
+              <a href={DOWNLOAD} target="_blank" rel="noreferrer" className="rounded-[10px] bg-white px-6 py-3 text-base font-semibold text-ink transition hover:bg-white/90 active:translate-y-px">Download for Mac</a>
               <button type="button" onClick={() => lenis.current?.scrollTo("#how", { offset: -20 })}
                 className="text-sm font-medium text-white/70 hover:text-white">See how it works</button>
+              <span className="w-full text-sm text-white/50">Free · Mac &amp; Windows · runs on your machine</span>
             </div>
           </div>
         </div>
@@ -152,7 +153,7 @@ export function Landing() {
         <Reveal className="hero px-8 py-14 text-center md:py-20">
           <h2 className="mx-auto max-w-2xl text-4xl font-bold tracking-tight md:text-5xl">Point it at your app. See what breaks.</h2>
           <p className="mx-auto mt-4 max-w-md text-white/60">Add a site, let Replay learn it, and get a regression check you can trust — in minutes.</p>
-          <a href={APP} className="mt-8 inline-block rounded-[10px] bg-white px-7 py-3 text-base font-semibold text-ink transition hover:bg-white/90 active:translate-y-px">Try Replay</a>
+          <a href={DOWNLOAD} target="_blank" rel="noreferrer" className="mt-8 inline-block rounded-[10px] bg-white px-7 py-3 text-base font-semibold text-ink transition hover:bg-white/90 active:translate-y-px">Download for Mac</a>
         </Reveal>
       </section>
 

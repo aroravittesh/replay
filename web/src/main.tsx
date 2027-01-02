@@ -37,7 +37,9 @@ function App() {
 
   let content;
   let key = path;
-  if (path === "/" && !isDesktop()) content = <Landing />; // landing is public + full-bleed (web only)
+  // The website is download-only: outside the desktop app, only ever show the landing (no app, no
+  // login). The real app — with sign-in and projects — lives in the downloaded desktop build.
+  if (!isDesktop()) { content = <Landing />; key = "landing"; }
   else if (authed === null) { content = <Shell><div className="h-40" /></Shell>; key = "loading"; }
   else if (!authed) { content = <Shell><Auth onDone={() => setAuthed(true)} /></Shell>; key = "auth"; }
   else if (page === "settings") content = <Shell><Settings /></Shell>;

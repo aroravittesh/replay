@@ -9,6 +9,8 @@ const { mkdirSync } = require("node:fs");
 const http = require("node:http");
 const { startPostgres, stopPostgres } = require("./pg.cjs");
 
+app.setName("Replay"); // so menus / About say "Replay", not "Electron" (dev)
+
 const isDev = !app.isPackaged;
 const PORT = Number(process.env.REPLAY_PORT || 4000);
 const BACKEND = process.env.REPLAY_CLOUD_URL || "https://replay-gjt6.onrender.com";
@@ -70,6 +72,10 @@ async function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  // Dev run shows the Electron dock icon otherwise; packaged builds use the bundled icon.
+  if (isDev && process.platform === "darwin" && app.dock) {
+    try { app.dock.setIcon(join(__dirname, "icon.png")); } catch { /* ignore */ }
+  }
   try {
     await startServer();
     await waitForServer();

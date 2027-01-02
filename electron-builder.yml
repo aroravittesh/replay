@@ -21,11 +21,13 @@ files:
 mac:
   target: [dmg]
   category: public.app-category.developer-tools
+  icon: electron/icon.png
   # Unsigned build — fine for personal/portfolio use. First open: right-click → Open.
   identity: null
 
 win:
   target: [nsis]
+  icon: electron/icon.png
 
 linux:
   target: [AppImage]
