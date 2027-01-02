@@ -16,6 +16,9 @@ files:
   - build/**/*
   - web/dist/**/*
   - node_modules/**/*
+  # Never pack Playwright's Chromium .app — its macOS framework symlinks break electron-builder.
+  # Chromium is fetched into the app's data folder on first launch instead (see electron/main.cjs).
+  - "!**/.local-browsers/**"
   - package.json
 
 mac:

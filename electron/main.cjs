@@ -6,6 +6,7 @@ const { app, BrowserWindow, ipcMain, shell, dialog } = require("electron");
 const { spawn } = require("node:child_process");
 const { join } = require("node:path");
 const { mkdirSync } = require("node:fs");
+const { existsSync, readdirSync } = require("node:fs");
 const http = require("node:http");
 const { startPostgres, stopPostgres } = require("./pg.cjs");
 
@@ -25,6 +26,49 @@ ipcMain.handle("replay:oauth", (_e, provider) => {
   return shell.openExternal(`${BACKEND}/api/auth/${provider}?desktop=${PORT}`);
 });
 
+// Playwright's Chromium lives in the app's data folder, not inside the installer. Bundling the
+// macOS Chromium .app breaks electron-builder (it can't recreate the framework symlinks), and it
+// keeps the download ~150 MB lighter. We fetch it once, on first launch.
+function browsersPath() {
+  return join(app.getPath("userData"), "pw-browsers");
+}
+
+function hasChromium(dir) {
+  try { return existsSync(dir) && readdirSync(dir).some((n) => n.startsWith("chromium")); }
+  catch { return false; }
+}
+
+async function ensureChromium() {
+  const dir = browsersPath();
+  if (hasChromium(dir)) return;
+
+  // First run only: show a tiny splash while the test browser downloads.
+  const splash = new BrowserWindow({
+    width: 440, height: 240, resizable: false, frame: false, center: true,
+    backgroundColor: "#f1f1ee", title: "Replay",
+  });
+  await splash.loadURL("data:text/html," + encodeURIComponent(
+    `<body style="margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font:15px -apple-system,Segoe UI,system-ui,sans-serif;background:#f1f1ee;color:#1a1a1a">
+       <div style="font-size:24px;font-weight:700;letter-spacing:-0.5px">Replay</div>
+       <div>Setting things up for the first time…</div>
+       <div style="font-size:13px;color:#6b6b6b">Downloading the test browser (about 150 MB)</div>
+     </body>`));
+
+  try {
+    await new Promise((resolve, reject) => {
+      const cli = join(ROOT, "node_modules", "playwright", "cli.js");
+      const p = spawn(process.execPath, [cli, "install", "chromium"], {
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", PLAYWRIGHT_BROWSERS_PATH: dir },
+        stdio: "inherit",
+      });
+      p.on("exit", (code) => (code === 0 ? resolve() : reject(new Error("browser download failed (exit " + code + ")"))));
+      p.on("error", reject);
+    });
+  } finally {
+    if (!splash.isDestroyed()) splash.close();
+  }
+}
+
 async function startServer() {
   const runCwd = join(app.getPath("userData"), "work"); // screenshots & run output land here
   mkdirSync(runCwd, { recursive: true });
@@ -38,13 +82,12 @@ async function startServer() {
       cwd: ROOT, env, stdio: "inherit", shell: process.platform === "win32",
     });
   } else {
-    // Point the bundle at the packaged assets, and tell Playwright its browser lives in node_modules
-    // (installed there during the build with PLAYWRIGHT_BROWSERS_PATH=0).
+    // Point the bundle at the packaged assets, and at the Chromium we fetched into the data folder.
     Object.assign(env, {
       ELECTRON_RUN_AS_NODE: "1",
       REPLAY_SCHEMA: join(ROOT, "build", "schema.sql"),
       REPLAY_WEB_DIR: join(ROOT, "web", "dist"),
-      PLAYWRIGHT_BROWSERS_PATH: "0",
+      PLAYWRIGHT_BROWSERS_PATH: browsersPath(),
     });
     server = spawn(process.execPath, [join(ROOT, "build", "server.mjs")], { cwd: runCwd, env, stdio: "inherit" });
   }
@@ -77,6 +120,7 @@ app.whenReady().then(async () => {
     try { app.dock.setIcon(join(__dirname, "icon.png")); } catch { /* ignore */ }
   }
   try {
+    if (!isDev) await ensureChromium();
     await startServer();
     await waitForServer();
   } catch (err) {
