@@ -109,15 +109,14 @@ async function logout() {
 export function TopBar({ back }: { back?: { href: string; label: string } }) {
   return (
     <div className="flex items-center justify-between">
-      <a href="#/" className="flex items-center gap-2.5">
+      <a href={isDesktop() ? "#/app" : "#/"} className="flex items-center gap-2.5">
         <Mark />
         <span className="text-lg font-bold tracking-tight">Replay</span>
       </a>
       <div className="flex items-center gap-5">
         {back && <a href={back.href} className="inline-flex items-center gap-1 text-sm link">‹ {back.label}</a>}
-        {isDesktop()
-          ? <a href="#/settings" className="text-sm font-medium text-soft hover:text-ink">Settings</a>
-          : <button type="button" onClick={logout} className="text-sm font-medium text-soft hover:text-ink">Log out</button>}
+        {isDesktop() && <a href="#/settings" className="text-sm font-medium text-soft hover:text-ink">Settings</a>}
+        <button type="button" onClick={logout} className="text-sm font-medium text-soft hover:text-ink">Log out</button>
       </div>
     </div>
   );

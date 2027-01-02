@@ -5,6 +5,7 @@ import { z } from "zod";
 import { renderReport, type Bug } from "../engine/report.ts";
 import type { Result } from "../engine/run.ts";
 import { ResetName, Step } from "../engine/steps.ts";
+import { appAuthRoutes, activeUserId } from "./appauth.ts";
 import { authRoutes, requireAuth, uid } from "./auth.ts";
 import { query } from "./db.ts";
 import { aiProxy, aiUsage } from "./proxy.ts";
@@ -23,20 +24,17 @@ app.use("/ai/v1", aiProxy);
 app.get("/api/usage", aiUsage);
 
 if (process.env.REPLAY_DESKTOP) {
-  // Desktop app: runs on one person's machine, so there's one local user and no login.
-  let localUser: number | undefined;
-  app.get("/api/me", (_req, res) => res.json({ email: "local", desktop: true }));
-  app.use(settingsRoutes); // local AI settings (cloud sign-in / own key), desktop only
+  // Desktop app: the person signs in to their account (brokered to the backend). appAuthRoutes is
+  // open (login / signup / me / logout / oauth loopback); settingsRoutes handles the own-key
+  // override; every other /api route needs an active signed-in user.
+  app.use(appAuthRoutes);
+  app.use(settingsRoutes);
   app.use("/api", async (req, res, next) => {
     if (req.path === "/health") return next();
-    try {
-      if (!localUser) {
-        const [found] = await query<{ id: number }>("SELECT id FROM users WHERE email = 'local@replay'");
-        localUser = found?.id ?? (await query<{ id: number }>("INSERT INTO users (email) VALUES ('local@replay') RETURNING id"))[0].id;
-      }
-      (req as Request & { userId: number }).userId = localUser;
-      next();
-    } catch (err) { next(err); }
+    const id = await activeUserId();
+    if (!id) { res.status(401).json({ error: "Not signed in" }); return; }
+    (req as Request & { userId: number }).userId = id;
+    next();
   });
 } else {
   // Hosted: signup / login / logout / me are open; /api/health is open (for uptime pings);
@@ -181,8 +179,10 @@ app.patch("/api/bugs/:id", async (req, res) => {
   res.json(row);
 });
 
-// The dashboard, once "vite build" has made it
-app.use(express.static(fileURLToPath(new URL("../web/dist", import.meta.url))));
+// The dashboard, once "vite build" has made it. Packaged desktop build points REPLAY_WEB_DIR at
+// the bundled web assets; in dev it's ../web/dist next to this source.
+const webDir = process.env.REPLAY_WEB_DIR ?? fileURLToPath(new URL("../web/dist", import.meta.url));
+app.use(express.static(webDir));
 
 app.use((_req, res) => { res.status(404).json({ error: "Not found" }); });
 

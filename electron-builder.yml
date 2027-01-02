@@ -1,0 +1,35 @@
+# Packaging config for the Replay desktop app (electron-builder).
+# asar is OFF so Electron's Node can read build/server.mjs and resolve node_modules (playwright,
+# embedded-postgres) normally — avoids the classic "can't run a script inside app.asar" problems.
+appId: com.vittesharora.replay
+productName: Replay
+asar: false
+
+directories:
+  output: release
+  buildResources: electron
+
+# Ship the shell, the bundled server, the built dashboard, and production node_modules.
+# electron-builder keeps only production dependencies from node_modules automatically.
+files:
+  - electron/**/*
+  - build/**/*
+  - web/dist/**/*
+  - node_modules/**/*
+  - package.json
+
+mac:
+  target: [dmg]
+  category: public.app-category.developer-tools
+  # Unsigned build — fine for personal/portfolio use. First open: right-click → Open.
+  identity: null
+
+win:
+  target: [nsis]
+
+linux:
+  target: [AppImage]
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true

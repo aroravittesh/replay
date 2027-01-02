@@ -1,22 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { api, isActive, isDesktop, useLive, type ProjectSummary } from "./api";
 import { HeroAmbient, outcome, Problem, stateDot, TopBar } from "./parts";
-
-// Desktop only: nudge to Settings until an AI (cloud sign-in or own key) is connected.
-function AiNotice() {
-  const [show, setShow] = useState(false);
-  useEffect(() => {
-    if (!isDesktop()) return;
-    api<{ mode: string }>("/settings").then((s) => setShow(s.mode === "none")).catch(() => {});
-  }, []);
-  if (!show) return null;
-  return (
-    <a href="#/settings" className="mt-6 flex items-center justify-between gap-4 rounded-[12px] border border-flaky/40 bg-flaky/10 px-4 py-3 text-sm font-medium text-flaky transition hover:border-flaky">
-      <span>Connect an AI to let Replay write tests — sign in or add your OpenAI key.</span>
-      <span className="shrink-0 font-semibold">Open Settings ›</span>
-    </a>
-  );
-}
 
 function Stat({ value, label }: { value: number | string; label: string }) {
   return (
@@ -54,9 +38,7 @@ export function Home() {
 
   return (
     <div>
-      <TopBar back={{ href: "#/", label: "Go Back" }} />
-
-      <AiNotice />
+      <TopBar back={isDesktop() ? undefined : { href: "#/", label: "Go Back" }} />
 
       {/* Command panel — add a site */}
       <section className="hero relative mt-8 overflow-hidden px-6 py-8 md:px-10 md:py-10">

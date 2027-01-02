@@ -27,7 +27,10 @@ export async function transaction<T>(work: (db: pg.PoolClient) => Promise<T>): P
 }
 
 export async function setUpDatabase(): Promise<void> {
-  const schema = await readFile(new URL("./schema.sql", import.meta.url), "utf8");
+  // Packaged desktop build sets REPLAY_SCHEMA (the bundle has no source tree beside it);
+  // in dev the file sits next to this source.
+  const schemaSource = process.env.REPLAY_SCHEMA ?? new URL("./schema.sql", import.meta.url);
+  const schema = await readFile(schemaSource, "utf8");
   for (let attempt = 1; ; attempt++) {
     try {
       await pool.query(schema);

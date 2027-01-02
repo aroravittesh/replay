@@ -105,6 +105,34 @@ authRoutes.get("/api/me", async (req, res) => {
   res.json({ email: u?.email });
 });
 
+// Identify the holder of a Bearer session token. The desktop app calls this (server-side, from its
+// own local broker) to confirm who just signed in via OAuth loopback or email/password.
+authRoutes.get("/api/whoami", async (req, res) => {
+  const [scheme, token] = (req.get("authorization") ?? "").split(" ");
+  if (scheme !== "Bearer" || !token) { res.status(401).json({ error: "No token" }); return; }
+  const [row] = await query<{ email: string }>(
+    "SELECT u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = $1", [token]);
+  if (!row) { res.status(401).json({ error: "Invalid token" }); return; }
+  res.json({ email: row.email });
+});
+
+// Desktop OAuth uses the system browser (provider-approved) and comes back to the app's local
+// loopback server. We smuggle the loopback port through the OAuth `state`, then the callback
+// redirects the browser to http://127.0.0.1:<port>/api/desktop-auth?token=… instead of the app.
+const desktopPortFromState = (state: string): string | null => {
+  const port = state.split(".")[1];
+  return /^\d{2,5}$/.test(port ?? "") ? port : null;
+};
+const afterOAuth = (res: Response, token: string, state: string, failed = false) => {
+  const port = desktopPortFromState(state);
+  if (port) {
+    res.redirect(failed ? `http://127.0.0.1:${port}/api/desktop-auth?error=1`
+                        : `http://127.0.0.1:${port}/api/desktop-auth?token=${token}`);
+  } else {
+    res.redirect(failed ? "/#/app?auth=failed" : "/#/app");
+  }
+};
+
 // ---- Google sign-in (OAuth 2.0 / OpenID Connect) ----
 const GOOGLE_ID = process.env.GOOGLE_CLIENT_ID;
 const GOOGLE_SECRET = process.env.GOOGLE_CLIENT_SECRET;
@@ -121,7 +149,8 @@ authRoutes.get("/api/auth/config", (_req, res) => res.json({ google: googleEnabl
 
 authRoutes.get("/api/auth/google", (req, res) => {
   if (!googleEnabled) { res.status(404).send("Google sign-in is not configured"); return; }
-  const state = randomBytes(16).toString("hex");
+  const dp = String(req.query.desktop ?? "").replace(/\D/g, "").slice(0, 5); // desktop loopback port
+  const state = randomBytes(16).toString("hex") + (dp ? `.${dp}` : "");
   res.append("Set-Cookie", `g_state=${state}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600${secure ? "; Secure" : ""}`);
   const params = new URLSearchParams({
     client_id: GOOGLE_ID!, redirect_uri: redirectUri(req), response_type: "code",
@@ -155,17 +184,19 @@ authRoutes.get("/api/auth/google/callback", async (req, res) => {
 
     let [user] = await query<{ id: number }>("SELECT id FROM users WHERE email = $1", [email]);
     if (!user) [user] = await query<{ id: number }>("INSERT INTO users (email) VALUES ($1) RETURNING id", [email]);
-    setCookie(res, await createSession(user.id));
-    res.redirect("/#/app");
+    const token = await createSession(user.id);
+    setCookie(res, token);
+    afterOAuth(res, token, state);
   } catch {
-    res.redirect("/#/app?auth=google_failed");
+    afterOAuth(res, "", String(req.query.state ?? ""), true);
   }
 });
 
 // ---- GitHub sign-in (OAuth 2.0) ----
 authRoutes.get("/api/auth/github", (req, res) => {
   if (!githubEnabled) { res.status(404).send("GitHub sign-in is not configured"); return; }
-  const state = randomBytes(16).toString("hex");
+  const dp = String(req.query.desktop ?? "").replace(/\D/g, "").slice(0, 5); // desktop loopback port
+  const state = randomBytes(16).toString("hex") + (dp ? `.${dp}` : "");
   res.append("Set-Cookie", `gh_state=${state}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600${secure ? "; Secure" : ""}`);
   const params = new URLSearchParams({
     client_id: GH_ID!, redirect_uri: ghRedirect(req), scope: "read:user user:email", state, allow_signup: "true",
@@ -201,9 +232,10 @@ authRoutes.get("/api/auth/github/callback", async (req, res) => {
 
     let [user] = await query<{ id: number }>("SELECT id FROM users WHERE email = $1", [email]);
     if (!user) [user] = await query<{ id: number }>("INSERT INTO users (email) VALUES ($1) RETURNING id", [email]);
-    setCookie(res, await createSession(user.id));
-    res.redirect("/#/app");
+    const token = await createSession(user.id);
+    setCookie(res, token);
+    afterOAuth(res, token, state);
   } catch {
-    res.redirect("/#/app?auth=github_failed");
+    afterOAuth(res, "", String(req.query.state ?? ""), true);
   }
 });

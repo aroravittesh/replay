@@ -33,7 +33,15 @@ export type Bug = {
 
 export type Run = Omit<RunSummary, "results" | "bugs"> & { project_id: number; log: string[]; results: Result[]; bugs: Bug[]; suspects: { problem: string; url: string }[] };
 
-// Whether we're running inside the desktop app (one local user, no login, Settings screen shown).
+// The desktop shell exposes this (via Electron preload) to start provider sign-in in the system
+// browser. Absent in the web build.
+declare global {
+  interface Window {
+    replay?: { isApp?: boolean; oauth?: (provider: "google" | "github") => void };
+  }
+}
+
+// Whether we're running inside the desktop app (login-first, Settings screen, system-browser OAuth).
 // Set once by loadMe() at startup; read synchronously afterwards.
 let _desktop = false;
 export const isDesktop = () => _desktop;

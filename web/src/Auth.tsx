@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { isDesktop } from "./api";
 import { Mark, Problem } from "./parts";
 
 function GoogleIcon() {
@@ -26,6 +27,24 @@ export function Auth({ onDone }: { onDone: () => void }) {
   const [providers, setProviders] = useState({ google: false, github: false });
   useEffect(() => { fetch("/api/auth/config").then((r) => r.json()).then((c) => setProviders({ google: !!c.google, github: !!c.github })).catch(() => {}); }, []);
   const anyProvider = providers.google || providers.github;
+
+  // Desktop provider sign-in happens in the system browser; we poll until the loopback lands.
+  const [waiting, setWaiting] = useState<null | "google" | "github">(null);
+  useEffect(() => {
+    if (!waiting) return;
+    const started = Date.now();
+    const iv = setInterval(async () => {
+      if (Date.now() - started > 180_000) { clearInterval(iv); setWaiting(null); setError("Sign-in timed out. Try again."); return; }
+      try { if ((await fetch("/api/me")).ok) { clearInterval(iv); onDone(); } } catch { /* keep polling */ }
+    }, 1500);
+    return () => clearInterval(iv);
+  }, [waiting, onDone]);
+
+  function startOAuth(provider: "google" | "github") {
+    setError(undefined);
+    if (isDesktop() && window.replay?.oauth) { window.replay.oauth(provider); setWaiting(provider); }
+    else { location.href = `/api/auth/${provider}`; }
+  }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -56,34 +75,40 @@ export function Auth({ onDone }: { onDone: () => void }) {
       </div>
 
       <div className="relative" style={{ zIndex: 1 }}>
-        <a href="#/" className="flex items-center justify-center gap-2.5">
+        <a href={isDesktop() ? "#/app" : "#/"} className="flex items-center justify-center gap-2.5">
           <Mark size={10} /><span className="text-2xl font-bold tracking-tight">Replay</span>
         </a>
         <div className="panel mt-8 overflow-hidden p-7" style={{ backgroundImage: "linear-gradient(160deg, rgba(16,160,90,.06), rgba(255,255,255,0) 45%)" }}>
           <h1 className="text-2xl font-bold tracking-tight">{login ? "Welcome back" : "Create your account"}</h1>
           <p className="mt-1 text-soft">{login ? "Sign in to your sites and their runs." : "Start testing your apps in minutes."}</p>
 
-          {anyProvider && (
+          {waiting ? (
+            <div className="mt-6 rounded-[10px] border border-edge2 bg-panel/80 px-4 py-5 text-center">
+              <p className="font-semibold">Finish signing in in your browser</p>
+              <p className="mt-1 text-sm text-soft">A {waiting === "google" ? "Google" : "GitHub"} sign-in page opened. Come back here when you're done.</p>
+              <button type="button" className="link mt-3 text-sm" onClick={() => setWaiting(null)}>Cancel</button>
+            </div>
+          ) : anyProvider && (
             <div className="mt-6 space-y-2.5">
               {providers.google && (
-                <a href="/api/auth/google" className="flex items-center justify-center gap-2.5 rounded-[10px] border border-edge2 bg-panel/80 px-4 py-2.5 font-semibold transition-colors hover:border-ink">
+                <button type="button" onClick={() => startOAuth("google")} className="flex w-full items-center justify-center gap-2.5 rounded-[10px] border border-edge2 bg-panel/80 px-4 py-2.5 font-semibold transition-colors hover:border-ink">
                   <GoogleIcon /> Continue with Google
-                </a>
+                </button>
               )}
               {providers.github && (
-                <a href="/api/auth/github" className="flex items-center justify-center gap-2.5 rounded-[10px] border border-edge2 bg-panel/80 px-4 py-2.5 font-semibold transition-colors hover:border-ink">
+                <button type="button" onClick={() => startOAuth("github")} className="flex w-full items-center justify-center gap-2.5 rounded-[10px] border border-edge2 bg-panel/80 px-4 py-2.5 font-semibold transition-colors hover:border-ink">
                   <GitHubIcon /> Continue with GitHub
-                </a>
+                </button>
               )}
             </div>
           )}
-          {anyProvider && (
+          {anyProvider && !waiting && (
             <div className="my-5 flex items-center gap-3 text-xs text-faint">
               <span className="h-px flex-1 bg-edge" /> or <span className="h-px flex-1 bg-edge" />
             </div>
           )}
 
-          <form onSubmit={submit} className={`${anyProvider ? "" : "mt-6"} space-y-4 font-medium`}>
+          {!waiting && <form onSubmit={submit} className={`${anyProvider ? "" : "mt-6"} space-y-4 font-medium`}>
             <label className="block text-sm">Email
               <input name="email" type="email" required autoFocus autoComplete="email" className="field" />
             </label>
@@ -93,7 +118,7 @@ export function Auth({ onDone }: { onDone: () => void }) {
             </label>
             {error && <Problem>{error}</Problem>}
             <button className="primary w-full" disabled={busy}>{busy ? "…" : login ? "Sign in" : "Create account"}</button>
-          </form>
+          </form>}
         </div>
         <p className="mt-4 text-center text-sm text-soft">
           {login ? <>New here? <button type="button" className="link" onClick={() => { setMode("signup"); setError(undefined); }}>Create an account</button></>

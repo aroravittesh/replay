@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
-import { loadMe } from "./api";
+import { isDesktop, loadMe } from "./api";
 import { Auth } from "./Auth";
 import { Home } from "./Home";
 import { Landing } from "./Landing";
@@ -37,7 +37,7 @@ function App() {
 
   let content;
   let key = path;
-  if (path === "/") content = <Landing />; // landing is public + full-bleed
+  if (path === "/" && !isDesktop()) content = <Landing />; // landing is public + full-bleed (web only)
   else if (authed === null) { content = <Shell><div className="h-40" /></Shell>; key = "loading"; }
   else if (!authed) { content = <Shell><Auth onDone={() => setAuthed(true)} /></Shell>; key = "auth"; }
   else if (page === "settings") content = <Shell><Settings /></Shell>;
