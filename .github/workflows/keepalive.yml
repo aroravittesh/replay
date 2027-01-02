@@ -5,7 +5,7 @@ name: Keep-alive
 # (Settings → Secrets and variables → Actions → Variables). /api/health is open (no password).
 on:
   schedule:
-    - cron: "*/10 * * * *"   # every 10 minutes (GitHub may delay a few minutes)
+    - cron: "*/5 * * * *"   # every 10 minutes (GitHub may delay a few minutes)
   workflow_dispatch: {}       # lets you run it by hand too
 
 jobs:
