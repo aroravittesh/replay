@@ -24,6 +24,15 @@ CREATE TABLE IF NOT EXISTS ai_usage (
   PRIMARY KEY (user_id, month)
 );
 
+-- Cloud backup: one JSON snapshot per user of their projects, baselines and run history (never
+-- secrets). The desktop app pushes it when its data changes and pulls it on sign-in, so a wiped or
+-- new machine gets everything back. Only the hosted server reads/writes this.
+CREATE TABLE IF NOT EXISTS backups (
+  user_id    INT PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+  data       JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Desktop-only local settings (one machine, one user): which AI to use, the cloud token, or an
 -- own OpenAI key. Never used on the hosted server. A simple key/value store.
 CREATE TABLE IF NOT EXISTS app_settings (
@@ -48,6 +57,11 @@ ALTER TABLE projects ADD COLUMN IF NOT EXISTS secrets JSONB;
 
 -- The NAME of a command in .env that resets the test data, like $REPLAY_RESET_SHOP. Never the command
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS reset TEXT;
+
+-- Stable id that survives across machines, so the cloud backup can restore a project without
+-- duplicating it on a machine that already has it.
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS uuid UUID NOT NULL DEFAULT gen_random_uuid();
+CREATE UNIQUE INDEX IF NOT EXISTS projects_uuid ON projects (uuid);
 
 -- learn: explore a working site and save a baseline.   check: run the baseline and report bugs
 CREATE TABLE IF NOT EXISTS runs (

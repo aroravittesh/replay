@@ -38,7 +38,13 @@ async function createSession(userId: number): Promise<string> {
 }
 
 async function userIdFromReq(req: Request): Promise<number | null> {
-  const token = readCookie(req, COOKIE);
+  // Web app sends the session in an httpOnly cookie; the desktop app has no cookies and presents the
+  // same session token as a Bearer header (its stored backend_token), so accept either.
+  let token = readCookie(req, COOKIE);
+  if (!token) {
+    const [scheme, bearer] = (req.get("authorization") ?? "").split(" ");
+    if (scheme === "Bearer" && bearer) token = bearer;
+  }
   if (!token) return null;
   const [row] = await query<{ user_id: number }>("SELECT user_id FROM sessions WHERE token = $1", [token]);
   return row?.user_id ?? null;

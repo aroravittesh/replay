@@ -8,6 +8,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { query } from "./db.ts";
 import { DEFAULT_CLOUD, getSetting, setSetting, delSetting } from "./settings.ts";
+import { restoreFromCloud, scheduleBackup } from "./sync.ts";
 
 const BACKEND = () => DEFAULT_CLOUD;
 
@@ -26,6 +27,11 @@ async function signInLocally(email: string, backendToken: string) {
   await setSetting("active_email", e);
   await setSetting("backend_token", backendToken);
   if ((await getSetting("ai_mode")) !== "own") await setSetting("ai_mode", "cloud"); // sign-in connects the shared key
+
+  // Pull this account's projects, baselines and run history down (fills in a wiped/new machine),
+  // then schedule a push so anything only present locally is mirrored back up.
+  await restoreFromCloud(u.id).catch((err) => console.error("[sync] restore failed:", err.message));
+  scheduleBackup(u.id);
   return { id: u.id, email: e };
 }
 

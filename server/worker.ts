@@ -4,6 +4,9 @@ import { analyse } from "../engine/report.ts";
 import { looksWrong, makeBaseline, runSuite, type RunOutput, type Suite } from "../engine/run.ts";
 import type { Step } from "../engine/steps.ts";
 import { query, transaction } from "./db.ts";
+import { scheduleBackup } from "./sync.ts";
+
+const DESKTOP = !!process.env.REPLAY_DESKTOP;
 
 type Job = {
   id: number;
@@ -141,5 +144,11 @@ export async function startWorker(): Promise<void> {
     await saving;
     await query("UPDATE runs SET status = $2, error = $3, finished_at = now() WHERE id = $1",
       [job.id, error ? "error" : "done", error]).catch((err) => console.error(err.message));
+
+    // Mirror the finished run (and any new baseline) up to the account, so history follows the user.
+    if (DESKTOP) {
+      const [owner] = await query<{ owner_id: number }>("SELECT owner_id FROM projects WHERE id = $1", [job.project_id]).catch(() => []);
+      if (owner) scheduleBackup(owner.owner_id);
+    }
   }
 }

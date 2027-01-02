@@ -7,9 +7,13 @@ import type { Result } from "../engine/run.ts";
 import { ResetName, Step } from "../engine/steps.ts";
 import { appAuthRoutes, activeUserId } from "./appauth.ts";
 import { authRoutes, requireAuth, uid } from "./auth.ts";
+import { backupRoutes } from "./backup.ts";
 import { query } from "./db.ts";
 import { aiProxy, aiUsage } from "./proxy.ts";
 import { settingsRoutes } from "./settings.ts";
+import { scheduleBackup } from "./sync.ts";
+
+const DESKTOP = !!process.env.REPLAY_DESKTOP;
 
 export const app = express();
 app.disable("x-powered-by");
@@ -44,6 +48,8 @@ if (process.env.REPLAY_DESKTOP) {
     if (req.path === "/health") return next();
     requireAuth(req, res, next);
   });
+  // Per-account backup store the desktop app pushes to and restores from (behind the auth guard above).
+  app.use(backupRoutes);
 }
 
 class NotFound extends Error {}
@@ -101,6 +107,7 @@ app.post("/api/projects", async (req, res) => {
     [uid(req), p.name ?? new URL(p.url).host, p.url, p.clicks, p.allow,
      p.login ? JSON.stringify(p.login) : null, p.secrets ? JSON.stringify(p.secrets) : null, p.reset ?? null]);
   delete (row as { secrets?: unknown }).secrets; // login values never go back to the browser
+  if (DESKTOP) scheduleBackup(uid(req)); // mirror the new project to the account (no secrets)
   res.status(201).json(row);
 });
 
