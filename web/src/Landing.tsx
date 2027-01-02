@@ -2,8 +2,11 @@ import Lenis from "lenis";
 import { useEffect, useRef, useState } from "react";
 import { HeroAmbient, Mark, Reveal } from "./parts";
 
-// Replay is a desktop app — the website only points people to the download.
-const DOWNLOAD = "https://github.com/aroravittesh/replay/releases/latest";
+// Replay is a desktop app — the website links straight to the installer. Fixed file names
+// (set in electron-builder.yml) keep these /latest/download/ links working across versions.
+const DL_MAC = "https://github.com/aroravittesh/replay/releases/latest/download/Replay-mac.dmg";
+const DL_WIN = "https://github.com/aroravittesh/replay/releases/latest/download/Replay-win.exe";
+const RELEASES = "https://github.com/aroravittesh/replay/releases/latest";
 
 // Smooth scrolling + soft fades at the top and bottom edges.
 function useSmoothScroll() {
@@ -50,6 +53,11 @@ function Stat({ big, label }: { big: string; label: string }) {
 
 export function Landing() {
   const { lenis, topOpacity, bottomOpacity } = useSmoothScroll();
+  // Detect OS so Download grabs the right installer directly.
+  const isWindows = typeof navigator !== "undefined" && /win/i.test(navigator.userAgent) && !/mac/i.test(navigator.userAgent);
+  const download = isWindows ? DL_WIN : DL_MAC;
+  const downloadLabel = isWindows ? "Download for Windows" : "Download for Mac";
+  const otherOs = isWindows ? { href: DL_MAC, label: "Mac" } : { href: DL_WIN, label: "Windows" };
   return (
     <div>
       {/* Soft fades at the top and bottom edges as you scroll */}
@@ -64,7 +72,7 @@ export function Landing() {
         </a>
         <div className="flex items-center gap-5">
           <a href="https://github.com/aroravittesh/replay" target="_blank" rel="noreferrer" className="hidden text-sm font-medium text-soft hover:text-ink sm:block">GitHub</a>
-          <a href={DOWNLOAD} target="_blank" rel="noreferrer" className="primary">Download</a>
+          <a href={download} className="primary">Download</a>
         </div>
       </nav>
 
@@ -81,10 +89,12 @@ export function Landing() {
               Replay explores your web app, writes the end-to-end tests for you, and tells you — deterministically — the moment a new build breaks one. No test scripts to write. No flaky AI guessing.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-4">
-              <a href={DOWNLOAD} target="_blank" rel="noreferrer" className="rounded-[10px] bg-white px-6 py-3 text-base font-semibold text-ink transition hover:bg-white/90 active:translate-y-px">Download for Mac</a>
+              <a href={download} className="rounded-[10px] bg-white px-6 py-3 text-base font-semibold text-ink transition hover:bg-white/90 active:translate-y-px">{downloadLabel}</a>
               <button type="button" onClick={() => lenis.current?.scrollTo("#how", { offset: -20 })}
                 className="text-sm font-medium text-white/70 hover:text-white">See how it works</button>
-              <span className="w-full text-sm text-white/50">Free · Mac &amp; Windows · runs on your machine</span>
+              <span className="w-full text-sm text-white/50">
+                Free · runs on your machine · <a href={otherOs.href} className="underline hover:text-white/80">get it for {otherOs.label}</a>
+              </span>
             </div>
           </div>
         </div>
@@ -153,7 +163,7 @@ export function Landing() {
         <Reveal className="hero px-8 py-14 text-center md:py-20">
           <h2 className="mx-auto max-w-2xl text-4xl font-bold tracking-tight md:text-5xl">Point it at your app. See what breaks.</h2>
           <p className="mx-auto mt-4 max-w-md text-white/60">Add a site, let Replay learn it, and get a regression check you can trust — in minutes.</p>
-          <a href={DOWNLOAD} target="_blank" rel="noreferrer" className="mt-8 inline-block rounded-[10px] bg-white px-7 py-3 text-base font-semibold text-ink transition hover:bg-white/90 active:translate-y-px">Download for Mac</a>
+          <a href={download} className="mt-8 inline-block rounded-[10px] bg-white px-7 py-3 text-base font-semibold text-ink transition hover:bg-white/90 active:translate-y-px">{downloadLabel}</a>
         </Reveal>
       </section>
 
