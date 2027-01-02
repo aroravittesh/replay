@@ -16,13 +16,18 @@ export function NewProject({ onCreated }: { onCreated: (id: number) => void }) {
       get("boxKind") === "label" ? { label: text }
         : get("boxKind") === "placeholder" ? { placeholder: text }
           : { css: `input[name=${JSON.stringify(text)}]` };
+    // Login steps reference fixed $NAMEs; the real values go in `secrets`, stored with the project
+    // and injected at run time — they never end up in the steps or in a test file.
     const login: Step[] | undefined = hasLogin ? [
       { action: "goto", path: get("loginPath") },
-      { action: "fill", target: box(get("userBox")), value: `$${get("userVar")}` },
-      { action: "fill", target: box(get("passBox")), value: `$${get("passVar")}` },
+      { action: "fill", target: box(get("userBox")), value: "$LOGIN_USER" },
+      { action: "fill", target: box(get("passBox")), value: "$LOGIN_PASS" },
       { action: "click", target: { role: "button", name: get("loginButton") } },
       { action: "expectUrl", contains: get("afterLogin") },
     ] : undefined;
+    const secrets = hasLogin
+      ? { LOGIN_USER: get("username"), LOGIN_PASS: String(form.get("password") ?? "") }
+      : undefined;
 
     setBusy(true);
     setError(undefined);
@@ -33,6 +38,7 @@ export function NewProject({ onCreated }: { onCreated: (id: number) => void }) {
         clicks,
         allow: get("allow").split(",").map((s) => s.trim()).filter(Boolean),
         login,
+        secrets,
         reset: get("reset") ? `$${get("reset")}` : undefined,
       });
       onCreated(project.id);
@@ -85,7 +91,7 @@ export function NewProject({ onCreated }: { onCreated: (id: number) => void }) {
         </div>
       )}
 
-      {toggle(hasLogin, setHasLogin, "The site needs a login", "Replay signs in before exploring, using credentials from your .env file.")}
+      {toggle(hasLogin, setHasLogin, "The site needs a login", "Replay signs in before exploring, using the username and password you enter below.")}
 
       {hasLogin && (
         <fieldset className="panel grid gap-4 border-l-2 border-l-act/60 p-6 sm:grid-cols-2">
@@ -102,11 +108,11 @@ export function NewProject({ onCreated }: { onCreated: (id: number) => void }) {
           <label className="text-sm">Username box<input name="userBox" required defaultValue="Email" className="field" /></label>
           <label className="text-sm">Password box<input name="passBox" required defaultValue="Password" className="field" /></label>
           <label className="text-sm sm:col-span-2">Login button<input name="loginButton" required defaultValue="Log in" className="field" /></label>
-          <p className="rounded-[10px] border border-edge bg-raised/50 p-3 text-sm font-normal text-soft sm:col-span-2">
-            Don't enter the real username or password here. Put them in your .env file, then give their names:
+          <label className="text-sm">Username<input name="username" required autoComplete="off" className="field" /></label>
+          <label className="text-sm">Password<input name="password" type="password" required autoComplete="off" className="field" /></label>
+          <p className="font-normal text-soft sm:col-span-2">
+            Stored on this machine with the site and used only to sign in. It's never shown in test results or saved into tests.
           </p>
-          <label className="text-sm">Username is saved as<input name="userVar" required pattern="[A-Z][A-Z0-9_]*" defaultValue="TEST_USERNAME" className="field font-mono" /></label>
-          <label className="text-sm">Password is saved as<input name="passVar" required pattern="[A-Z][A-Z0-9_]*" defaultValue="TEST_PASSWORD" className="field font-mono" /></label>
         </fieldset>
       )}
 

@@ -1,4 +1,5 @@
 // Starts everything: npm start
+import "./env.ts"; // must be first — loads .env before other modules read process.env
 import { app } from "./api.ts";
 import { setUpDatabase } from "./db.ts";
 import { startWorker } from "./worker.ts";

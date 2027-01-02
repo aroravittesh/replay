@@ -42,7 +42,9 @@ export function Auth({ onDone }: { onDone: () => void }) {
 
   function startOAuth(provider: "google" | "github") {
     setError(undefined);
-    if (isDesktop() && window.replay?.oauth) { window.replay.oauth(provider); setWaiting(provider); }
+    // Desktop: hand off to the Electron bridge (opens the system browser), then poll for sign-in.
+    // Web: navigate to the backend's OAuth route as usual.
+    if (window.replay?.oauth) { window.replay.oauth(provider); setWaiting(provider); }
     else { location.href = `/api/auth/${provider}`; }
   }
 

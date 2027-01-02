@@ -42,6 +42,10 @@ CREATE TABLE IF NOT EXISTS projects (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Login values the user entered in the app (e.g. {"LOGIN_USER":"…","LOGIN_PASS":"…"}). Stored
+-- locally, injected into the run's vars so the login steps' $NAMES resolve. Never sent to the UI.
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS secrets JSONB;
+
 -- The NAME of a command in .env that resets the test data, like $REPLAY_RESET_SHOP. Never the command
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS reset TEXT;
 

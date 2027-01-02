@@ -41,21 +41,18 @@ declare global {
   }
 }
 
-// Whether we're running inside the desktop app (login-first, Settings screen, system-browser OAuth).
-// Set once by loadMe() at startup; read synchronously afterwards.
-let _desktop = false;
-export const isDesktop = () => _desktop;
+// Whether we're running inside the desktop app. The Electron preload sets window.replay, so this is
+// true even before sign-in (unlike /api/me, which 401s until you're signed in).
+export const isDesktop = () => !!window.replay?.isApp;
 
-export async function loadMe(): Promise<{ authed: boolean; desktop: boolean; email?: string }> {
+export async function loadMe(): Promise<{ authed: boolean; email?: string }> {
   try {
     const r = await fetch("/api/me");
-    if (!r.ok) { _desktop = false; return { authed: false, desktop: false }; }
+    if (!r.ok) return { authed: false };
     const d = await r.json();
-    _desktop = !!d.desktop;
-    return { authed: true, desktop: _desktop, email: d.email };
+    return { authed: true, email: d.email };
   } catch {
-    _desktop = false;
-    return { authed: false, desktop: false };
+    return { authed: false };
   }
 }
 

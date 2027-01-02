@@ -14,6 +14,7 @@ type Job = {
   clicks: boolean;
   allow: string[];
   login: Step[] | null;
+  secrets: Record<string, string> | null; // login values entered in the app
   reset: string | null;
 };
 
@@ -25,13 +26,15 @@ async function nextJob(): Promise<Job | undefined> {
     FROM projects
     WHERE runs.id = (SELECT id FROM runs WHERE status = 'queued' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
       AND projects.id = runs.project_id
-    RETURNING runs.id, project_id, kind, target_url, vars, clicks, allow, login, reset`);
+    RETURNING runs.id, project_id, kind, target_url, vars, clicks, allow, login, projects.secrets, reset`);
   return job;
 }
 
 async function work(job: Job, log: (line: string) => void): Promise<void> {
   const options = {
-    vars: { ...process.env, ...job.vars },
+    // Login values entered in the app (job.secrets) resolve the $NAMEs in the login steps;
+    // .env still works too, and a run's own vars win last.
+    vars: { ...process.env, ...(job.secrets ?? {}), ...job.vars },
     outDir: `output/runs/${job.id}`,
     headless: true,
     log,

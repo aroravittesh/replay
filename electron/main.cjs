@@ -29,7 +29,7 @@ async function startServer() {
 
   const databaseUrl = await startPostgres((line) => console.log("[postgres]", line));
 
-  const env = { ...process.env, REPLAY_DESKTOP: "1", REPLAY_PORT: String(PORT), DATABASE_URL: databaseUrl, REPLAY_CLOUD_URL: BACKEND };
+  const env = { ...process.env, REPLAY_DESKTOP: "1", REPLAY_PORT: String(PORT), DATABASE_URL: databaseUrl, REPLAY_CLOUD_URL: BACKEND, REPLAY_ENV_FILE: join(ROOT, ".env") };
 
   if (isDev) {
     server = spawn(process.platform === "win32" ? "npx.cmd" : "npx", ["tsx", "server/start.ts"], {
