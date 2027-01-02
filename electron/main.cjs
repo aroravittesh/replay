@@ -42,25 +42,34 @@ async function ensureChromium() {
   const dir = browsersPath();
   if (hasChromium(dir)) return;
 
-  // First run only: show a tiny splash while the test browser downloads.
+  // First run only: branded splash with a live progress bar + log while the test browser downloads.
   const splash = new BrowserWindow({
-    width: 440, height: 240, resizable: false, frame: false, center: true,
+    width: 480, height: 430, resizable: false, frame: false, center: true,
     backgroundColor: "#f1f1ee", title: "Replay",
   });
-  await splash.loadURL("data:text/html," + encodeURIComponent(
-    `<body style="margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font:15px -apple-system,Segoe UI,system-ui,sans-serif;background:#f1f1ee;color:#1a1a1a">
-       <div style="font-size:24px;font-weight:700;letter-spacing:-0.5px">Replay</div>
-       <div>Setting things up for the first time…</div>
-       <div style="font-size:13px;color:#6b6b6b">Downloading the test browser (about 150 MB)</div>
-     </body>`));
+  await splash.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(SPLASH_HTML));
 
   try {
     await new Promise((resolve, reject) => {
       const cli = join(ROOT, "node_modules", "playwright", "cli.js");
       const p = spawn(process.execPath, [cli, "install", "chromium"], {
         env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", PLAYWRIGHT_BROWSERS_PATH: dir },
-        stdio: "inherit",
+        stdio: ["ignore", "pipe", "pipe"],
       });
+      // Playwright streams a progress line like "|████| 42% of 150.5 MiB" — pull the percent out for
+      // the bar, and mirror the raw output into the on-screen log.
+      const push = (buf) => {
+        const text = buf.toString();
+        const m = text.match(/(\d{1,3})\s*%/);
+        const pct = m ? Math.min(100, parseInt(m[1], 10)) : -1;
+        if (!splash.isDestroyed()) {
+          splash.webContents
+            .executeJavaScript("window.__update(" + pct + "," + JSON.stringify(text) + ")")
+            .catch(() => {});
+        }
+      };
+      p.stdout.on("data", push);
+      p.stderr.on("data", push);
       p.on("exit", (code) => (code === 0 ? resolve() : reject(new Error("browser download failed (exit " + code + ")"))));
       p.on("error", reject);
     });
@@ -68,6 +77,49 @@ async function ensureChromium() {
     if (!splash.isDestroyed()) splash.close();
   }
 }
+
+// Splash markup: brand tile (matches the website mark), progress bar, and a live log tail.
+const SPLASH_HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
+  :root{--ink:#121214;--green:#10a05a;--paper:#f1f1ee}
+  *{box-sizing:border-box}
+  body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+       gap:12px;padding:26px;font:14px -apple-system,Segoe UI,system-ui,sans-serif;background:var(--paper);color:var(--ink)}
+  .tile{width:62px;height:62px;border-radius:18px;background:var(--ink);display:flex;align-items:center;justify-content:center}
+  .name{font-size:22px;font-weight:700;letter-spacing:-0.4px}
+  .status{color:#3a3a3a}
+  .sub{font-size:12px;color:#6b6b6b;margin-top:-4px}
+  .barwrap{width:100%;height:8px;border-radius:99px;background:#e2dfd6;overflow:hidden;position:relative}
+  #bar{height:100%;width:0;background:var(--green);border-radius:99px;transition:width .2s ease}
+  #bar.indet{position:absolute;width:35%;animation:slide 1.1s ease-in-out infinite}
+  @keyframes slide{0%{left:-35%}100%{left:100%}}
+  #pct{font-size:12px;color:#6b6b6b;font-variant-numeric:tabular-nums}
+  #log{width:100%;height:92px;overflow:hidden;background:#151517;color:#c9cdd2;border-radius:10px;
+       padding:10px 12px;font:11px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;line-height:1.5}
+</style></head><body>
+  <div class="tile"><svg width="34" height="27" viewBox="0 0 28 22" fill="none" stroke="#10a05a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5 L6 11 L12 17"/><path d="M21 5 L15 11 L21 17"/></svg></div>
+  <div class="name">Replay</div>
+  <div class="status">Setting things up for the first time…</div>
+  <div class="sub">Downloading the test browser (about 150 MB)</div>
+  <div class="barwrap"><div id="bar" class="indet"></div></div>
+  <div id="pct">Starting…</div>
+  <pre id="log"></pre>
+  <script>
+    window.__update = (pct, line) => {
+      const bar = document.getElementById('bar');
+      if (typeof pct === 'number' && pct >= 0) {
+        bar.classList.remove('indet');
+        bar.style.width = pct + '%';
+        document.getElementById('pct').textContent = pct + '%';
+      }
+      if (line) {
+        const log = document.getElementById('log');
+        const text = (log.textContent + String(line).replace(/\\r/g, '\\n'))
+          .split('\\n').map(s => s.replace(/\\s+$/, '')).filter(Boolean);
+        log.textContent = text.slice(-5).join('\\n');
+      }
+    };
+  </script>
+</body></html>`;
 
 async function startServer() {
   const runCwd = join(app.getPath("userData"), "work"); // screenshots & run output land here
